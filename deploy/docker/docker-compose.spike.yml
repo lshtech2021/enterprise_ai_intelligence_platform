@@ -1,0 +1,114 @@
+# SPIKE-01 subset: postgres, valkey, seaweedfs, docling-serve, docling-worker.
+# Exposes ports for local testing. Copy .env.example → .env first.
+#
+#   cd deploy/docker
+#   cp .env.example .env
+#   docker compose -f docker-compose.spike.yml up -d
+name: eaip-spike
+
+networks:
+  eaip-edge:
+  eaip-internal:
+    internal: true
+
+volumes:
+  pg_data:
+  valkey_data:
+  seaweed_data:
+  docling_models:
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_ROOT_USER:-eaip_admin}
+      POSTGRES_PASSWORD: ${PG_ROOT_PASSWORD:?required}
+      POSTGRES_DB: eaip_core
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d eaip_core"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: >
+      valkey-server
+      --requirepass ${VALKEY_PASSWORD:?required}
+      --save 60 1
+      --loglevel warning
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?required}
+    volumes:
+      - valkey_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a \"$$VALKEY_PASSWORD\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    restart: unless-stopped
+    command: >
+      server -s3 -s3.port=8333 -filer
+      -s3.config=/config/s3.json
+      -dir=/data -ip=seaweedfs
+    volumes:
+      - seaweed_data:/data
+      - ./seaweedfs/s3.json:/config/s3.json:ro
+    ports:
+      - "8333:8333"
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  docling-serve:
+    image: ghcr.io/docling-project/docling-serve-cpu:latest
+    restart: unless-stopped
+    environment:
+      DOCLING_SERVE_ENG_KIND: rq
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://:${VALKEY_PASSWORD}@valkey:6379/1
+      DOCLING_SERVE_MAX_SYNC_WAIT: "300"
+      HF_HOME: /models
+    volumes:
+      - docling_models:/models
+    ports:
+      - "5001:5001"
+    depends_on:
+      valkey:
+        condition: service_healthy
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  docling-worker:
+    image: ghcr.io/docling-project/docling-serve-cpu:latest
+    restart: unless-stopped
+    command: ["docling-serve", "rq-worker"]
+    environment:
+      DOCLING_SERVE_ENG_KIND: rq
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://:${VALKEY_PASSWORD}@valkey:6379/1
+      HF_HOME: /models
+    volumes:
+      - docling_models:/models
+    depends_on:
+      valkey:
+        condition: service_healthy
+    networks:
+      - eaip-internal

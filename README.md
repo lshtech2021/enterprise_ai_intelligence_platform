@@ -1,1 +1,81 @@
-# enterprise_ai_intelligence_platform
+# EAIP — Enterprise AI Intelligence Platform
+
+Multi-tenant document intelligence, hybrid RAG, LangGraph research agents, and embedded Superset BI. Spec: [`docs/prd.md`](docs/prd.md).
+
+## Monorepo layout
+
+```
+apps/api/                  # FastAPI control plane (eaip_api)
+apps/web/                  # Next.js UI (documents, dashboard, reports)
+packages/domain/           # TenantContext (eaip_domain)
+packages/integration-sdk/  # Knowledge / Analytics / Workflow Protocols
+services/agent-runtime/    # LangGraph ResearchReportGraph (eaip_agent)
+database/                  # Alembic migrations + RLS
+deploy/docker/             # Compose stack
+tests/                     # unit + golden eval
+```
+
+## Quick start (local vertical slice)
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Dev flags: header auth + fake LLM/embeddings/Superset
+export EAIP_AUTH_DISABLED=1
+export EAIP_FAKE_LLM=1
+export EAIP_FAKE_EMBEDDINGS=1
+export EAIP_FAKE_SUPERSET=1
+
+uvicorn eaip_api.main:app --reload --port 8000
+
+# Frontend
+cd apps/web && npm ci && npm run dev
+# → http://localhost:3000  (Documents → Dashboard → ask agent)
+```
+
+Dev auth headers (sent automatically by the web app): `X-Tenant-Id`, `X-Workspace-Id`, `X-User-Id`, `X-Principals`.
+
+## Infrastructure
+
+```bash
+cd deploy/docker
+cp .env.example .env
+# Spike subset (Docling quality gate):
+docker compose -f docker-compose.spike.yml --env-file .env up -d
+python ../../scripts/spike_benchmark.py
+
+# Full stack:
+docker compose --env-file .env up -d
+```
+
+Migrations (Postgres + pgvector required):
+
+```bash
+export DATABASE_URL="postgresql+asyncpg://eaip_app:${EAIP_APP_PASSWORD}@localhost:5432/eaip_core"
+alembic -c database/alembic.ini upgrade head
+```
+
+## Tests & CI
+
+```bash
+pytest tests/unit tests/eval -q
+cd apps/web && npm ci && npm run build
+```
+
+GitHub Actions: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+## Phase 1–3 status
+
+| ID | Deliverable |
+|---|---|
+| SPIKE-01 | Docling spike compose + benchmark; Option A confirmed |
+| INFRA-01 | Full compose + Keycloak/LiteLLM/SeaweedFS/Superset configs |
+| CORE-01 | Domain, integration SDK, FastAPI, Alembic + RLS |
+| SEC-01 | OIDC + header auth; `SET LOCAL` tenant session |
+| INGEST-01 | DocumentService + DoclingPgVectorProvider |
+| EVAL-01 | 30-question golden eval (citation + ACL leak) |
+| UI-01 | Next.js auth, workspaces, uploader, status table |
+| AGENT-01 | ResearchReportGraph via LiteLLM (fake mode supported) |
+| BI-01/02 | sqlglot firewall + Superset guest tokens |
+| SLICE-01 | Dashboard: embed KPIs → ask agent → cited report |

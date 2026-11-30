@@ -1,0 +1,140 @@
+"""Document upload / list / status / delete service."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from eaip_api.db.models import Document
+from eaip_api.providers.docling_pgvector import DoclingPgVectorProvider
+from eaip_api.services.audit import write_audit
+from eaip_api.settings import Settings, get_settings
+from eaip_api.storage.s3 import S3Storage
+from eaip_domain.context import TenantContext
+from eaip_integration.knowledge import CitationChunk, DocumentIngestRequest, KnowledgeProvider
+
+
+class DocumentService:
+    """Creates Document rows and delegates ingest/retrieve/delete to KnowledgeProvider."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        provider: KnowledgeProvider | None = None,
+        storage: S3Storage | None = None,
+        settings: Settings | None = None,
+    ) -> None:
+        self.session = session
+        self.settings = settings or get_settings()
+        self.storage = storage or S3Storage(self.settings)
+        self.provider = provider or DoclingPgVectorProvider(
+            session, self.settings, self.storage
+        )
+
+    async def upload(
+        self,
+        ctx: TenantContext,
+        *,
+        filename: str,
+        content: bytes,
+        mime_type: str,
+        acl_principals: list[str] | None = None,
+        title: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> tuple[Document, str]:
+        document_id = uuid4()
+        acl = list(acl_principals) if acl_principals else list(ctx.principals)
+        key = f"{ctx.tenant_id}/{ctx.workspace_id}/{document_id}/{filename}"
+        self.storage.ensure_bucket()
+        s3_uri = self.storage.upload_bytes(key, content, content_type=mime_type)
+
+        doc = Document(
+            id=document_id,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            title=title or filename,
+            s3_uri=s3_uri,
+            mime_type=mime_type,
+            version=1,
+            status="pending",
+            acl_principals=acl,
+            metadata_=metadata or {},
+        )
+        self.session.add(doc)
+        await self.session.flush()
+
+        await write_audit(
+            self.session,
+            ctx,
+            action="document.upload",
+            resource_type="document",
+            resource_id=document_id,
+            details={"filename": filename, "mime_type": mime_type, "s3_uri": s3_uri},
+        )
+
+        job_id = await self.provider.ingest_document(
+            ctx,
+            DocumentIngestRequest(
+                document_id=document_id,
+                version=1,
+                s3_uri=s3_uri,
+                mime_type=mime_type,
+                acl_principals=acl,
+                metadata=metadata or {},
+            ),
+        )
+        await self.session.refresh(doc)
+        return doc, job_id
+
+    async def list_documents(self, ctx: TenantContext) -> list[Document]:
+        result = await self.session.execute(
+            select(Document)
+            .where(
+                Document.tenant_id == ctx.tenant_id,
+                Document.workspace_id == ctx.workspace_id,
+            )
+            .order_by(Document.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+    async def get_document(self, ctx: TenantContext, document_id: UUID) -> Document | None:
+        doc = await self.session.get(Document, document_id)
+        if doc is None:
+            return None
+        if doc.tenant_id != ctx.tenant_id or doc.workspace_id != ctx.workspace_id:
+            return None
+        return doc
+
+    async def delete_document(self, ctx: TenantContext, document_id: UUID) -> bool:
+        doc = await self.get_document(ctx, document_id)
+        if doc is None:
+            return False
+        await self.provider.delete_document(ctx, document_id)
+        await write_audit(
+            self.session,
+            ctx,
+            action="document.delete",
+            resource_type="document",
+            resource_id=document_id,
+        )
+        return True
+
+    async def retrieve(
+        self,
+        ctx: TenantContext,
+        query: str,
+        top_k: int = 10,
+    ) -> list[CitationChunk]:
+        chunks = await self.provider.retrieve(ctx, query, top_k=top_k)
+        await write_audit(
+            self.session,
+            ctx,
+            action="knowledge.retrieve",
+            resource_type="knowledge",
+            resource_id=ctx.workspace_id,
+            details={"query": query, "top_k": top_k, "hits": len(chunks)},
+        )
+        return chunks

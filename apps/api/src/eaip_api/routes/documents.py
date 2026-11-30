@@ -1,0 +1,148 @@
+"""Document upload / list / status / delete and knowledge retrieve routes."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from eaip_api.auth.oidc import get_tenant_context
+from eaip_api.db.session import get_db
+from eaip_api.services.documents import DocumentService
+from eaip_api.settings import Settings, get_settings
+from eaip_api.storage.s3 import S3Storage
+from eaip_domain.context import TenantContext
+
+router = APIRouter()
+
+
+class DocumentOut(BaseModel):
+    id: UUID
+    title: str
+    mime_type: str
+    status: str
+    version: int
+    s3_uri: str
+    workspace_id: UUID
+    acl_principals: list[str] | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    model_config = {"from_attributes": True}
+
+
+class UploadResponse(BaseModel):
+    document: DocumentOut
+    job_id: str
+
+
+class RetrieveRequest(BaseModel):
+    query: str
+    top_k: int = Field(default=10, ge=1, le=100)
+
+
+class CitationOut(BaseModel):
+    document_id: UUID
+    chunk_id: UUID
+    document_title: str
+    page_number: int | None
+    section_path: str | None
+    content: str
+    score: float
+    bbox: dict[str, float] | None = None
+
+
+def get_document_service(
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> DocumentService:
+    storage = S3Storage(settings)
+    return DocumentService(session=session, storage=storage, settings=settings)
+
+
+def _document_out(doc: Any) -> DocumentOut:
+    return DocumentOut(
+        id=doc.id,
+        title=doc.title,
+        mime_type=doc.mime_type,
+        status=doc.status,
+        version=doc.version,
+        s3_uri=doc.s3_uri,
+        workspace_id=doc.workspace_id,
+        acl_principals=doc.acl_principals,
+        metadata=doc.metadata_ or {},
+    )
+
+
+@router.post("/api/v1/documents/upload", response_model=UploadResponse)
+async def upload_document(
+    file: UploadFile = File(...),
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> UploadResponse:
+    content = await file.read()
+    mime_type = file.content_type or "application/octet-stream"
+    filename = file.filename or "upload.bin"
+    doc, job_id = await service.upload(
+        ctx,
+        filename=filename,
+        content=content,
+        mime_type=mime_type,
+    )
+    return UploadResponse(document=_document_out(doc), job_id=job_id)
+
+
+@router.get("/api/v1/documents", response_model=list[DocumentOut])
+async def list_documents(
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> list[DocumentOut]:
+    docs = await service.list_documents(ctx)
+    return [_document_out(d) for d in docs]
+
+
+@router.get("/api/v1/documents/{document_id}", response_model=DocumentOut)
+async def get_document(
+    document_id: UUID,
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> DocumentOut:
+    doc = await service.get_document(ctx, document_id)
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    return _document_out(doc)
+
+
+@router.delete("/api/v1/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_document(
+    document_id: UUID,
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> None:
+    deleted = await service.delete_document(ctx, document_id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+
+@router.post("/api/v1/knowledge/retrieve", response_model=list[CitationOut])
+async def retrieve_knowledge(
+    body: RetrieveRequest,
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> list[CitationOut]:
+    chunks = await service.retrieve(ctx, body.query, top_k=body.top_k)
+    return [
+        CitationOut(
+            document_id=c.document_id,
+            chunk_id=c.chunk_id,
+            document_title=c.document_title,
+            page_number=c.page_number,
+            section_path=c.section_path,
+            content=c.content,
+            score=c.score,
+            bbox=c.bbox,
+        )
+        for c in chunks
+    ]

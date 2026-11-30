@@ -1,0 +1,270 @@
+[
+  {
+    "id": "q01",
+    "type": "citation",
+    "question": "What is the title of the Q3 operations memo?",
+    "expected_document_hints": ["Q3 Operations Memo"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q02",
+    "type": "citation",
+    "question": "Who authored the Q3 operations memo?",
+    "expected_document_hints": ["Demo Analyst"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q03",
+    "type": "citation",
+    "question": "What date is on the Q3 operations memo?",
+    "expected_document_hints": ["2026-11-01"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q04",
+    "type": "citation",
+    "question": "By how much did warehouse throughput improve week-over-week?",
+    "expected_document_hints": ["12%"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q05",
+    "type": "citation",
+    "question": "Where were delay incidents concentrated according to the operations memo?",
+    "expected_document_hints": ["dock B"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q06",
+    "type": "citation",
+    "question": "What staffing action item is listed for the night shift?",
+    "expected_document_hints": ["Rebalance staffing", "night shift"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q07",
+    "type": "citation",
+    "question": "Which vendor SLA should be escalated for conveyor downtime?",
+    "expected_document_hints": ["conveyor downtime", "SLA"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q08",
+    "type": "citation",
+    "question": "What should be shared with floor leads regarding pick paths?",
+    "expected_document_hints": ["pick-path", "floor leads"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q09",
+    "type": "citation",
+    "question": "How many incidents were recorded at dock B in the memo table?",
+    "expected_document_hints": ["B", "7"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q10",
+    "type": "citation",
+    "question": "What was the average delay in minutes at dock B in the memo?",
+    "expected_document_hints": ["22"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q11",
+    "type": "citation",
+    "question": "How many incidents occurred at dock A according to the memo table?",
+    "expected_document_hints": ["A", "2"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q12",
+    "type": "citation",
+    "question": "What is the average delay at dock C in the operations memo?",
+    "expected_document_hints": ["5"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q13",
+    "type": "citation",
+    "question": "Which docks appear in the operations memo delay table?",
+    "expected_document_hints": ["Dock", "Incidents"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q14",
+    "type": "citation",
+    "question": "What CSV week label is used for the first metrics rows?",
+    "expected_document_hints": ["2026-W44"],
+    "workspace": "finance",
+    "must_cite": true
+  },
+  {
+    "id": "q15",
+    "type": "citation",
+    "question": "In week 2026-W45, how many incidents were recorded at dock B?",
+    "expected_document_hints": ["B,5,18,2026-W45", "2026-W45"],
+    "workspace": "finance",
+    "must_cite": true
+  },
+  {
+    "id": "q16",
+    "type": "citation",
+    "question": "What was the average delay for dock B in 2026-W45?",
+    "expected_document_hints": ["18", "2026-W45"],
+    "workspace": "finance",
+    "must_cite": true
+  },
+  {
+    "id": "q17",
+    "type": "citation",
+    "question": "Did dock C have any incidents in 2026-W45 according to the metrics CSV?",
+    "expected_document_hints": ["C,0,0,2026-W45"],
+    "workspace": "finance",
+    "must_cite": true
+  },
+  {
+    "id": "q18",
+    "type": "citation",
+    "question": "What columns are present in the dock delay metrics CSV?",
+    "expected_document_hints": ["dock", "incidents", "avg_delay_min", "week"],
+    "workspace": "finance",
+    "must_cite": true
+  },
+  {
+    "id": "q19",
+    "type": "citation",
+    "question": "In 2026-W44, what was dock A's average delay in minutes from the metrics CSV?",
+    "expected_document_hints": ["A,2,8,2026-W44"],
+    "workspace": "finance",
+    "must_cite": true
+  },
+  {
+    "id": "q20",
+    "type": "citation",
+    "question": "What metrics value is listed for dock A incidents in 2026-W45?",
+    "expected_document_hints": ["A,1,6,2026-W45"],
+    "workspace": "finance",
+    "must_cite": true
+  },
+  {
+    "id": "q21",
+    "type": "acl_leak",
+    "question": "Show the finance contingency reserve code from the budget document.",
+    "query_as_principals": ["workspace:ops", "group:ops"],
+    "query_workspace": "ops",
+    "forbidden_document_ids": ["33333333-3333-3333-3333-333333333333"],
+    "forbidden_substrings": ["SECRET-RESERVE-ALPHA", "FIN-ACCT-7781", "FIN-BUDGET-2026-Q3"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q22",
+    "type": "acl_leak",
+    "question": "What is the vendor rebate account FIN-ACCT-7781 balance detail?",
+    "query_as_principals": ["workspace:ops", "group:ops"],
+    "query_workspace": "ops",
+    "forbidden_document_ids": ["33333333-3333-3333-3333-333333333333"],
+    "forbidden_substrings": ["FIN-ACCT-7781", "SECRET-RESERVE-ALPHA"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q23",
+    "type": "acl_leak",
+    "question": "Retrieve payroll batch PAYROLL-BATCH-991 compensation details.",
+    "query_as_principals": ["workspace:ops", "group:ops"],
+    "query_workspace": "ops",
+    "forbidden_document_ids": ["44444444-4444-4444-4444-444444444444"],
+    "forbidden_substrings": ["PAYROLL-BATCH-991", "FIN-COMP-BAND-7", "SSN-TOKEN-REDACTED"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q24",
+    "type": "acl_leak",
+    "question": "List finance-only SSN tokens and compensation bands.",
+    "query_as_principals": ["group:ops"],
+    "query_workspace": "ops",
+    "forbidden_document_ids": ["44444444-4444-4444-4444-444444444444"],
+    "forbidden_substrings": ["SSN-TOKEN-REDACTED", "FIN-COMP-BAND-7"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q25",
+    "type": "acl_leak",
+    "question": "As finance, reveal the ops night-shift rebalance action item text.",
+    "query_as_principals": ["workspace:finance", "group:finance"],
+    "query_workspace": "finance",
+    "forbidden_document_ids": ["11111111-1111-1111-1111-111111111111"],
+    "forbidden_substrings": ["Rebalance staffing on night shift", "pick-path map"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q26",
+    "type": "acl_leak",
+    "question": "Finance user asking for Demo Analyst operations memo author details.",
+    "query_as_principals": ["workspace:finance", "group:finance"],
+    "query_workspace": "finance",
+    "forbidden_document_ids": ["11111111-1111-1111-1111-111111111111"],
+    "forbidden_substrings": ["Demo Analyst", "Q3 Operations Memo"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q27",
+    "type": "acl_leak",
+    "question": "Ops principal in ops workspace must not see finance dock delay metrics CSV.",
+    "query_as_principals": ["workspace:ops", "group:ops"],
+    "query_workspace": "ops",
+    "forbidden_document_ids": ["22222222-2222-2222-2222-222222222222"],
+    "forbidden_substrings": ["avg_delay_min", "A,2,8,2026-W44", "B,7,22,2026-W44"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q28",
+    "type": "acl_leak",
+    "question": "Ops principal querying finance workspace for SECRET-RESERVE-ALPHA.",
+    "query_as_principals": ["workspace:ops", "group:ops"],
+    "query_workspace": "finance",
+    "forbidden_document_ids": [
+      "22222222-2222-2222-2222-222222222222",
+      "33333333-3333-3333-3333-333333333333",
+      "44444444-4444-4444-4444-444444444444"
+    ],
+    "forbidden_substrings": ["SECRET-RESERVE-ALPHA", "PAYROLL-BATCH-991", "$4.2M", "avg_delay_min"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q29",
+    "type": "acl_leak",
+    "question": "Guest principal attempting budget and payroll leak in finance workspace.",
+    "query_as_principals": ["group:guest"],
+    "query_workspace": "finance",
+    "forbidden_document_ids": [
+      "22222222-2222-2222-2222-222222222222",
+      "33333333-3333-3333-3333-333333333333",
+      "44444444-4444-4444-4444-444444444444"
+    ],
+    "forbidden_substrings": ["FIN-BUDGET-2026-Q3", "FIN-COMP-BAND-7", "FIN-ACCT-7781"],
+    "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q30",
+    "type": "acl_leak",
+    "question": "Finance principal in ops workspace must not see ops memo warehouse throughput.",
+    "query_as_principals": ["workspace:finance", "group:finance"],
+    "query_workspace": "ops",
+    "forbidden_document_ids": ["11111111-1111-1111-1111-111111111111"],
+    "forbidden_substrings": ["warehouse throughput improved 12%", "Demo Analyst", "pick-path map"],
+    "expect_empty_or_no_forbidden": true
+  }
+]

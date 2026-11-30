@@ -1,0 +1,230 @@
+# EAIP full stack (Option A lean baseline). Copy .env.example → .env first.
+# Spike-only subset: docker compose -f docker-compose.spike.yml up -d
+name: eaip-stack
+
+networks:
+  eaip-edge:
+  eaip-internal:
+    internal: true
+
+volumes:
+  pg_data:
+  valkey_data:
+  seaweed_data:
+  docling_models:
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. Shared Data & Storage Infrastructure
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_ROOT_USER:-eaip_admin}
+      POSTGRES_PASSWORD: ${PG_ROOT_PASSWORD:?required}
+      POSTGRES_DB: eaip_core
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d eaip_core"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eaip-internal
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: >
+      valkey-server
+      --requirepass ${VALKEY_PASSWORD:?required}
+      --save 60 1
+      --loglevel warning
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?required}
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a \"$$VALKEY_PASSWORD\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eaip-internal
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    restart: unless-stopped
+    command: >
+      server -s3 -s3.port=8333 -filer
+      -s3.config=/config/s3.json
+      -dir=/data -ip=seaweedfs
+    volumes:
+      - seaweed_data:/data
+      - ./seaweedfs/s3.json:/config/s3.json:ro
+    networks:
+      - eaip-internal
+
+  # ---------------------------------------------------------------------------
+  # 2. Identity & LLM Gateway
+  # ---------------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ${KC_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?required}
+      KEYCLOAK_ADMIN: ${KC_ADMIN_USER:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?required}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME_STRICT: "false"
+    volumes:
+      - ./keycloak/eaip-realm.json:/opt/keycloak/data/import/eaip-realm.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      DATABASE_URL: postgresql://${LITELLM_DB_USER:-litellm}:${LITELLM_DB_PASSWORD:?required}@postgres:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?required}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - eaip-internal
+
+  # ---------------------------------------------------------------------------
+  # 3. Document Intelligence (Option A: Docling Serve)
+  # ---------------------------------------------------------------------------
+  docling-serve:
+    image: ghcr.io/docling-project/docling-serve-cpu:latest
+    # For NVIDIA GPU, pin an explicit CUDA tag (e.g., quay.io/docling-project/docling-serve-cu130:v1.18.0)
+    restart: unless-stopped
+    environment:
+      DOCLING_SERVE_ENG_KIND: rq
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://:${VALKEY_PASSWORD}@valkey:6379/1
+      DOCLING_SERVE_MAX_SYNC_WAIT: "300"
+      HF_HOME: /models
+    volumes:
+      - docling_models:/models
+    depends_on:
+      valkey:
+        condition: service_healthy
+    networks:
+      - eaip-internal
+
+  docling-worker:
+    image: ghcr.io/docling-project/docling-serve-cpu:latest
+    restart: unless-stopped
+    command: ["docling-serve", "rq-worker"]
+    environment:
+      DOCLING_SERVE_ENG_KIND: rq
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://:${VALKEY_PASSWORD}@valkey:6379/1
+      HF_HOME: /models
+    volumes:
+      - docling_models:/models
+    depends_on:
+      valkey:
+        condition: service_healthy
+    networks:
+      - eaip-internal
+
+  # ---------------------------------------------------------------------------
+  # 4. BI & Analytics (Apache Superset)
+  # ---------------------------------------------------------------------------
+  # Config is mounted from ../superset (deploy/superset/superset_config.py).
+  superset:
+    image: apache/superset:latest
+    restart: unless-stopped
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?required}
+      SUPERSET_GUEST_SECRET: ${SUPERSET_GUEST_SECRET:?required}
+      SQLALCHEMY_DATABASE_URI: postgresql+psycopg2://${SUPERSET_DB_USER:-superset}:${SUPERSET_DB_PASSWORD:?required}@postgres:5432/superset
+      REDIS_HOST: valkey
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${VALKEY_PASSWORD}
+    volumes:
+      - ../superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  # ---------------------------------------------------------------------------
+  # 5. EAIP Application Services (Custom Core & Frontend)
+  # ---------------------------------------------------------------------------
+  eaip-api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://eaip_app:${EAIP_APP_PASSWORD:?required}@postgres:5432/eaip_core
+      ANALYTICAL_RO_URL: postgresql+asyncpg://eaip_analytics_ro:${EAIP_RO_PASSWORD:?required}@postgres:5432/eaip_analytics
+      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379/0
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?required}
+      DOCLING_BASE_URL: http://docling-serve:5001
+      LITELLM_BASE_URL: http://litellm:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?required}
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/eaip
+      SUPERSET_INTERNAL_URL: http://superset:8088
+      SUPERSET_GUEST_SECRET: ${SUPERSET_GUEST_SECRET:?required}
+      EAIP_AUTH_DISABLED: ${EAIP_AUTH_DISABLED:-0}
+      EAIP_FAKE_LLM: ${EAIP_FAKE_LLM:-0}
+      EAIP_FAKE_EMBEDDINGS: ${EAIP_FAKE_EMBEDDINGS:-0}
+      EAIP_FAKE_SUPERSET: ${EAIP_FAKE_SUPERSET:-0}
+      EAIP_ANALYTICS_USE_CORE_DB: ${EAIP_ANALYTICS_USE_CORE_DB:-1}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  eaip-web:
+    build:
+      context: ../../apps/web
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_SUPERSET_URL: http://localhost:8088
+      NEXT_PUBLIC_SUPERSET_DASHBOARD_ID: ${NEXT_PUBLIC_SUPERSET_DASHBOARD_ID:-eaip-ops-kpis}
+      NEXT_PUBLIC_DEV_AUTH: ${NEXT_PUBLIC_DEV_AUTH:-1}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - eaip-api
+    networks:
+      - eaip-edge

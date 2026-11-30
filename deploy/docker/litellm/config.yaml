@@ -1,0 +1,21 @@
+# LiteLLM proxy — demo-friendly OpenAI models (set OPENAI_API_KEY in .env).
+# Without a key, routes will fail at call time; useful for wiring/integration tests
+# that mock the gateway or inject a local mock upstream later.
+
+model_list:
+  - model_name: gpt-4o-mini
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+
+  - model_name: text-embedding-3-small
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_key: os.environ/OPENAI_API_KEY
+
+litellm_settings:
+  drop_params: true
+  set_verbose: false
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

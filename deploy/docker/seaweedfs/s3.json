@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "eaip",
+      "credentials": [
+        {
+          "accessKey": "eaip_s3_access",
+          "secretKey": "eaip_s3_secret_dev_change_me"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

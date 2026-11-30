@@ -1,0 +1,200 @@
+import {
+  buildDevAuthHeaders,
+  isDevAuthEnabled,
+  type DevAuthIdentity,
+} from "./auth";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export type DocumentStatus =
+  | "pending"
+  | "processing"
+  | "ready"
+  | "failed"
+  | string;
+
+export type DocumentRecord = {
+  id: string;
+  title: string;
+  mime_type: string;
+  status: DocumentStatus;
+  version: number;
+  created_at?: string;
+  updated_at?: string;
+  workspace_id?: string;
+  s3_uri?: string;
+};
+
+export type Citation = {
+  document_id: string;
+  document_title?: string;
+  page_number: number | null;
+  snippet?: string;
+  quote?: string;
+  chunk_id?: string;
+};
+
+export type ReportSection = {
+  heading: string;
+  body: string;
+};
+
+export type ResearchReport = {
+  id?: string;
+  question: string;
+  answer: string;
+  title?: string;
+  summary?: string;
+  sections?: ReportSection[];
+  citations: Citation[];
+  created_at?: string;
+  s3_uri?: string | null;
+};
+
+export type EmbedSession = {
+  dashboard_id: string;
+  guest_token: string;
+  expires_in_seconds: number;
+};
+
+export type ApiClientOptions = {
+  identity?: DevAuthIdentity | null;
+  bearerToken?: string | null;
+};
+
+function buildHeaders(
+  opts: ApiClientOptions,
+  extra?: HeadersInit,
+  isFormData = false,
+): Headers {
+  const headers = new Headers(extra);
+  if (!isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (opts.bearerToken) {
+    headers.set("Authorization", `Bearer ${opts.bearerToken}`);
+  } else if (isDevAuthEnabled() && opts.identity) {
+    const dev = buildDevAuthHeaders(opts.identity);
+    for (const [k, v] of Object.entries(dev)) {
+      headers.set(k, v);
+    }
+  }
+  return headers;
+}
+
+async function parseError(res: Response): Promise<Error> {
+  let detail = res.statusText;
+  try {
+    const body = await res.json();
+    detail = body.detail ?? body.message ?? JSON.stringify(body);
+  } catch {
+    /* ignore */
+  }
+  return new Error(`API ${res.status}: ${detail}`);
+}
+
+function normalizeReport(
+  payload: Record<string, unknown>,
+  question: string,
+): ResearchReport {
+  const nested =
+    payload.report && typeof payload.report === "object"
+      ? (payload.report as Record<string, unknown>)
+      : payload;
+
+  const sections = (nested.sections as ReportSection[] | undefined) ?? [];
+  const summary = String(nested.summary ?? "");
+  const sectionText = sections
+    .map((s) => `## ${s.heading}\n${s.body}`)
+    .join("\n\n");
+  const answer =
+    String(nested.answer ?? "") ||
+    [summary, sectionText].filter(Boolean).join("\n\n");
+
+  const citationsRaw = (nested.citations as Citation[] | undefined) ?? [];
+  const citations = citationsRaw.map((c) => ({
+    ...c,
+    snippet: c.snippet ?? c.quote,
+    page_number: c.page_number ?? null,
+  }));
+
+  return {
+    id: String(payload.report_id ?? nested.id ?? ""),
+    question: String(nested.question ?? question),
+    answer,
+    title: nested.title ? String(nested.title) : undefined,
+    summary: summary || undefined,
+    sections,
+    citations,
+    s3_uri: (payload.s3_uri as string | null | undefined) ?? null,
+  };
+}
+
+export function createApiClient(opts: ApiClientOptions = {}) {
+  const base = API_URL.replace(/\/$/, "");
+
+  return {
+    baseUrl: base,
+
+    async listDocuments(): Promise<DocumentRecord[]> {
+      const res = await fetch(`${base}/api/v1/documents`, {
+        method: "GET",
+        headers: buildHeaders(opts),
+        cache: "no-store",
+      });
+      if (!res.ok) throw await parseError(res);
+      const data = await res.json();
+      return Array.isArray(data) ? data : (data.items ?? data.documents ?? []);
+    },
+
+    async uploadDocument(file: File, title?: string): Promise<DocumentRecord> {
+      const form = new FormData();
+      form.append("file", file);
+      if (title) form.append("title", title);
+
+      const res = await fetch(`${base}/api/v1/documents/upload`, {
+        method: "POST",
+        headers: buildHeaders(opts, undefined, true),
+        body: form,
+      });
+      if (!res.ok) throw await parseError(res);
+      const data = await res.json();
+      return (data.document ?? data) as DocumentRecord;
+    },
+
+    async research(question: string): Promise<ResearchReport> {
+      const res = await fetch(`${base}/api/v1/agent/research`, {
+        method: "POST",
+        headers: buildHeaders(opts),
+        body: JSON.stringify({ question }),
+      });
+      if (!res.ok) throw await parseError(res);
+      const data = await res.json();
+      return normalizeReport(data, question);
+    },
+
+    async mintEmbedToken(dashboardId: string): Promise<EmbedSession> {
+      const res = await fetch(
+        `${base}/api/v1/analytics/dashboards/${encodeURIComponent(dashboardId)}/embed-token`,
+        {
+          method: "POST",
+          headers: buildHeaders(opts),
+        },
+      );
+      if (!res.ok) throw await parseError(res);
+      return res.json();
+    },
+
+    async listMetrics(): Promise<unknown[]> {
+      const res = await fetch(`${base}/api/v1/analytics/metrics`, {
+        method: "GET",
+        headers: buildHeaders(opts),
+        cache: "no-store",
+      });
+      if (!res.ok) throw await parseError(res);
+      return res.json();
+    },
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

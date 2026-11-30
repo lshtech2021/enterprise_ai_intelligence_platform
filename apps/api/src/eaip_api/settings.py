@@ -1,0 +1,73 @@
+"""Application settings loaded from environment variables."""
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+    # Core
+    app_name: str = "eaip-api"
+    debug: bool = False
+
+    # Databases
+    database_url: str = "postgresql+asyncpg://eaip_app:eaip_app@localhost:5432/eaip_core"
+    analytical_ro_url: str = (
+        "postgresql+asyncpg://eaip_analytics_ro:eaip_ro@localhost:5432/eaip_analytics"
+    )
+
+    # Cache / queue (Valkey — Redis protocol)
+    valkey_url: str = "redis://localhost:6379/0"
+
+    # Object storage (SeaweedFS S3)
+    s3_endpoint: str = "http://localhost:8333"
+    s3_access_key: str = "eaip_s3_access"
+    s3_secret_key: str = "eaip_s3_secret"
+    s3_bucket: str = "eaip-documents"
+    s3_region: str = "us-east-1"
+
+    # Document intelligence
+    docling_base_url: str = "http://localhost:5001"
+
+    # LLM gateway
+    litellm_base_url: str = "http://localhost:4000"
+    litellm_api_key: str = ""
+
+    # Identity
+    keycloak_issuer: str = "http://localhost:8080/realms/eaip"
+    keycloak_audience: str = "eaip-api"
+    auth_disabled: bool = Field(default=False, validation_alias="EAIP_AUTH_DISABLED")
+
+    # Embeddings / LLM fakes
+    fake_embeddings: bool = Field(default=False, validation_alias="EAIP_FAKE_EMBEDDINGS")
+    fake_llm: bool = Field(default=False, validation_alias="EAIP_FAKE_LLM")
+
+    # BI / Superset
+    superset_internal_url: str = "http://localhost:8088"
+    fake_superset: bool = Field(default=False, validation_alias="EAIP_FAKE_SUPERSET")
+    superset_guest_secret: str = Field(
+        default="eaip-dev-superset-guest-secret",
+        validation_alias="SUPERSET_GUEST_SECRET",
+    )
+    superset_username: str = "admin"
+    superset_password: str = "admin"
+    metrics_catalog_path: str | None = None
+    # When True, analytics RO queries use database_url (local single-DB / schema analytics).
+    analytics_use_core_db: bool = Field(
+        default=True,
+        validation_alias="EAIP_ANALYTICS_USE_CORE_DB",
+    )
+    analytics_statement_timeout_ms: int = 10_000
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

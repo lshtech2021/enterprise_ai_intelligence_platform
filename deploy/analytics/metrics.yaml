@@ -1,0 +1,35 @@
+# Semantic metrics catalog for AnalyticsProvider (BI-01 / BI-02).
+# sql_view values are allowlisted tables/views for execute_validated_sql.
+# Local/dev: views live in schema `analytics` on eaip_core.
+# Production: equivalent objects live in the eaip_analytics database.
+
+metrics:
+  - name: revenue_daily
+    description: Daily revenue from operational KPIs
+    sql_view: analytics.vw_revenue_daily
+    dimensions:
+      - metric_date
+      - tenant_id
+    allowed_filters:
+      - metric_date
+      - tenant_id
+
+  - name: incident_rate
+    description: Daily incident counts from operational KPIs
+    sql_view: analytics.vw_incident_rate
+    dimensions:
+      - metric_date
+      - tenant_id
+    allowed_filters:
+      - metric_date
+      - tenant_id
+
+  - name: ops_kpis
+    description: Raw curated ops KPI fact rows
+    sql_view: analytics.fact_ops_kpis
+    dimensions:
+      - metric_date
+      - tenant_id
+    allowed_filters:
+      - metric_date
+      - tenant_id

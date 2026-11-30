@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eaip"
+version = "0.1.0"
+description = "Enterprise AI Intelligence Platform — control plane, domain, and integration contracts"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "EAIP" }]
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30.0",
+    "alembic>=1.14.0",
+    "httpx>=0.28.0",
+    "boto3>=1.35.0",
+    "python-jose[cryptography]>=3.3.0",
+    "redis>=5.2.0",
+    "sqlglot>=25.0.0",
+    "langgraph>=0.2.0",
+    "langchain-openai>=0.2.0",
+    "greenlet>=3.1.0",
+    "pgvector>=0.3.6",
+    "python-multipart>=0.0.12",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.8.0",
+]
+
+[project.scripts]
+eaip-api = "eaip_api.main:run"
+
+[tool.setuptools.packages.find]
+where = [
+    "packages/domain/src",
+    "packages/integration-sdk/src",
+    "apps/api/src",
+    "services/agent-runtime/src",
+]
+include = ["eaip_domain*", "eaip_integration*", "eaip_api*", "eaip_agent*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
