@@ -1,0 +1,46 @@
+# Local development only: publish private service ports on 127.0.0.1 so host
+# processes (uvicorn, next dev, alembic) can reach the Docker infrastructure.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev-ports.yml up -d
+#
+# Services that live only on the `internal` network must also join `eaip-edge`
+# for published ports to work. Ports are bound to loopback only.
+#
+# Do NOT use this override for shared or production deployments.
+name: eaip-stack
+
+services:
+  postgres:
+    networks:
+      - eaip-edge
+      - eaip-internal
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  valkey:
+    networks:
+      - eaip-edge
+      - eaip-internal
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  seaweedfs:
+    networks:
+      - eaip-edge
+      - eaip-internal
+    ports:
+      - "127.0.0.1:8333:8333"
+
+  docling-serve:
+    networks:
+      - eaip-edge
+      - eaip-internal
+    ports:
+      - "127.0.0.1:5001:5001"
+
+  litellm:
+    networks:
+      - eaip-edge
+      - eaip-internal
+    ports:
+      - "127.0.0.1:4000:4000"

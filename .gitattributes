@@ -1,0 +1,7 @@
+# Windows batch files must be checked out with CRLF line endings.
+# cmd.exe can fail to resolve `call :label` in larger LF-only scripts.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Shell scripts stay LF.
+*.sh text eol=lf

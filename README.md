@@ -36,6 +36,34 @@ cd apps/web && npm ci && npm run dev
 
 Dev auth headers (sent automatically by the web app): `X-Tenant-Id`, `X-Workspace-Id`, `X-User-Id`, `X-Principals`.
 
+## Windows deployment & ops scripts
+
+PowerShell/cmd scripts for Windows live in [`scripts/windows/`](scripts/windows/README.md)
+with a full command reference (Chinese). Requirements: Docker Desktop, and for
+host-run development Python 3.12+ and Node.js 20+.
+
+```bat
+rem one-time: venv, pip install -e ".[dev]", env files, npm ci
+scripts\windows\setup.bat
+
+rem full Docker stack + Alembic migrations
+scripts\windows\deploy.bat
+
+rem local dev: Docker dependencies on localhost + API/Web in new windows
+scripts\windows\dev-all.bat
+
+rem operations
+scripts\windows\status.bat
+scripts\windows\healthcheck.bat
+scripts\windows\logs.bat -f
+scripts\windows\backup.bat
+scripts\windows\stop.bat
+```
+
+Host ports for local development are provided by
+`deploy/docker/docker-compose.dev-ports.yml`, which binds private services to
+`127.0.0.1` only. The scripts detect port conflicts before starting containers.
+
 ## Infrastructure
 
 ```bash

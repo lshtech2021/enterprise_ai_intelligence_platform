@@ -28,7 +28,7 @@ services:
       - pg_data:/var/lib/postgresql/data
       - ./postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d eaip_core"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d eaip_core"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -193,6 +193,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:?required}
       DOCLING_BASE_URL: http://docling-serve:5001
       LITELLM_BASE_URL: http://litellm:4000
+      LITELLM_API_KEY: ${LITELLM_MASTER_KEY:?required}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?required}
       KEYCLOAK_ISSUER: http://keycloak:8080/realms/eaip
       SUPERSET_INTERNAL_URL: http://superset:8088

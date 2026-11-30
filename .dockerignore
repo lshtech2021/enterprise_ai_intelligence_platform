@@ -1,0 +1,26 @@
+# Build context for apps/api/Dockerfile (repository root).
+# Keep the context small and never ship local secrets or host artifacts.
+.git
+.gitignore
+.github
+.venv
+venv
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+backups/
+dev-docs/
+docs/
+tests/
+scripts/
+apps/web/
+deploy/
+.env
+.env.*
+!.env.example

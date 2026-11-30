@@ -17,6 +17,7 @@ COPY pyproject.toml README.md ./
 COPY packages/domain ./packages/domain
 COPY packages/integration-sdk ./packages/integration-sdk
 COPY apps/api ./apps/api
+COPY services/agent-runtime ./services/agent-runtime
 COPY database ./database
 
 RUN pip install --upgrade pip && pip install -e .
