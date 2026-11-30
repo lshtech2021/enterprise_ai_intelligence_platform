@@ -1,4 +1,4 @@
-"""LiteLLM / OpenAI-compatible chat helper with fake mode for tests."""
+"""OpenAI-compatible chat helper with fake mode for tests."""
 
 from __future__ import annotations
 
@@ -7,6 +7,14 @@ import os
 from typing import Any
 
 import httpx
+
+
+def _openai_compatible_url(base: str, path: str) -> str:
+    root = base.rstrip("/")
+    suffix = path.lstrip("/")
+    if root.endswith("/v1"):
+        return f"{root}/{suffix}"
+    return f"{root}/v1/{suffix}"
 
 
 def should_use_fake_llm(
@@ -35,12 +43,15 @@ async def chat_completion(
     temperature: float = 0.2,
 ) -> str:
     """
-    Return assistant content from LiteLLM (OpenAI-compatible) or a deterministic fake reply.
+    Return assistant content from a custom OpenAI-compatible endpoint, or a fake reply.
+
+    ``base_url``, ``api_key``, and ``model`` are expected to come from Settings
+    (``llm_api_base``, ``llm_api_key``, ``llm_model``).
     """
     if should_use_fake_llm(api_key=api_key, fake_flag=fake):
         return _fake_completion(messages)
 
-    url = f"{base_url.rstrip('/')}/v1/chat/completions"
+    url = _openai_compatible_url(base_url, "chat/completions")
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",

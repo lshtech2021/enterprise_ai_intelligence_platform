@@ -27,6 +27,13 @@ export EAIP_FAKE_LLM=1
 export EAIP_FAKE_EMBEDDINGS=1
 export EAIP_FAKE_SUPERSET=1
 
+# Or point at a real OpenAI-compatible endpoint (and turn fakes off):
+# export LLM_API_BASE=https://api.openai.com
+# export LLM_API_KEY=sk-...
+# export LLM_MODEL=gpt-4o-mini
+# export EMBEDDING_MODEL=text-embedding-3-small
+# (blank EMBEDDING_API_BASE / EMBEDDING_API_KEY inherit from LLM_*)
+
 uvicorn eaip_api.main:app --reload --port 8000
 
 # Frontend

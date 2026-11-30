@@ -14,7 +14,7 @@ from eaip_api.db.models import Document, DocumentChunk, DocumentPage
 from eaip_api.providers.acl import build_retrieve_filter_clause
 
 from eaip_api.providers.chunking import chunk_text
-from eaip_api.providers.embeddings import fake_embed, should_use_fake_embeddings
+from eaip_api.providers.embeddings import embed_texts
 from eaip_api.settings import Settings, get_settings
 from eaip_api.storage.s3 import S3Storage
 from eaip_domain.context import TenantContext
@@ -286,21 +286,7 @@ class DoclingPgVectorProvider:
         await self.session.flush()
 
     async def _embed_texts(self, texts: list[str]) -> list[list[float]]:
-        if not texts:
-            return []
-        if should_use_fake_embeddings(self.settings):
-            return [fake_embed(t) for t in texts]
-
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(
-                f"{self.settings.litellm_base_url.rstrip('/')}/embeddings",
-                headers={"Authorization": f"Bearer {self.settings.litellm_api_key}"},
-                json={"model": "text-embedding-3-small", "input": texts},
-            )
-            response.raise_for_status()
-            payload = response.json()
-            data = sorted(payload["data"], key=lambda row: row["index"])
-            return [list(row["embedding"]) for row in data]
+        return await embed_texts(texts, settings=self.settings)
 
 
 def _vector_literal(values: list[float]) -> str:

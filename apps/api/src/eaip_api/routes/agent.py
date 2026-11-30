@@ -44,8 +44,9 @@ def _build_graph(
     return ResearchReportGraph(
         knowledge=knowledge,
         analytics=analytics,
-        litellm_base_url=settings.litellm_base_url,
-        litellm_api_key=settings.litellm_api_key,
+        llm_api_base=settings.llm_api_base,
+        llm_api_key=settings.llm_api_key,
+        llm_model=settings.llm_model,
         fake_llm=settings.fake_llm if settings.fake_llm else None,
     )
 

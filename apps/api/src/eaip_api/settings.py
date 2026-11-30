@@ -2,8 +2,17 @@
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def openai_compatible_url(base: str, path: str) -> str:
+    """Join an OpenAI-compatible API base with a route (chat/completions, embeddings, …)."""
+    root = base.rstrip("/")
+    suffix = path.lstrip("/")
+    if root.endswith("/v1"):
+        return f"{root}/{suffix}"
+    return f"{root}/v1/{suffix}"
 
 
 class Settings(BaseSettings):
@@ -37,9 +46,37 @@ class Settings(BaseSettings):
     # Document intelligence
     docling_base_url: str = "http://localhost:5001"
 
-    # LLM gateway
-    litellm_base_url: str = "http://localhost:4000"
-    litellm_api_key: str = ""
+    # LLM — OpenAI-compatible custom endpoint (LiteLLM, Azure, vendor proxy, …)
+    llm_api_base: str = Field(
+        default="http://localhost:4000",
+        validation_alias=AliasChoices("LLM_API_BASE", "LITELLM_BASE_URL", "llm_api_base"),
+    )
+    llm_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("LLM_API_KEY", "LITELLM_API_KEY", "llm_api_key"),
+    )
+    llm_model: str = Field(
+        default="gpt-4o-mini",
+        validation_alias=AliasChoices("LLM_MODEL", "llm_model"),
+    )
+
+    # Embeddings — same OpenAI-compatible pattern; blank base/key inherit from LLM
+    embedding_api_base: str = Field(
+        default="",
+        validation_alias=AliasChoices("EMBEDDING_API_BASE", "embedding_api_base"),
+    )
+    embedding_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("EMBEDDING_API_KEY", "embedding_api_key"),
+    )
+    embedding_model: str = Field(
+        default="text-embedding-3-small",
+        validation_alias=AliasChoices("EMBEDDING_MODEL", "embedding_model"),
+    )
+    embedding_dim: int = Field(
+        default=1536,
+        validation_alias=AliasChoices("EMBEDDING_DIM", "embedding_dim"),
+    )
 
     # Identity
     keycloak_issuer: str = "http://localhost:8080/realms/eaip"
@@ -66,6 +103,30 @@ class Settings(BaseSettings):
         validation_alias="EAIP_ANALYTICS_USE_CORE_DB",
     )
     analytics_statement_timeout_ms: int = 10_000
+
+    @field_validator("embedding_dim")
+    @classmethod
+    def _embedding_dim_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("embedding_dim must be positive")
+        return value
+
+    @property
+    def resolved_embedding_api_base(self) -> str:
+        return (self.embedding_api_base or self.llm_api_base).strip()
+
+    @property
+    def resolved_embedding_api_key(self) -> str:
+        return (self.embedding_api_key or self.llm_api_key).strip()
+
+    # Back-compat aliases used by older call sites / tests
+    @property
+    def litellm_base_url(self) -> str:
+        return self.llm_api_base
+
+    @property
+    def litellm_api_key(self) -> str:
+        return self.llm_api_key
 
 
 @lru_cache

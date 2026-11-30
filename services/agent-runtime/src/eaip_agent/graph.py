@@ -100,18 +100,22 @@ class ResearchReportGraph:
         knowledge: KnowledgeProvider,
         analytics: Any | None = None,
         *,
-        litellm_base_url: str = "http://localhost:4000",
-        litellm_api_key: str = "",
+        llm_api_base: str = "http://localhost:4000",
+        llm_api_key: str = "",
+        llm_model: str = "gpt-4o-mini",
         fake_llm: bool | None = None,
-        model: str = "gpt-4o-mini",
+        # Back-compat aliases
+        litellm_base_url: str | None = None,
+        litellm_api_key: str | None = None,
+        model: str | None = None,
         top_k: int = 8,
     ) -> None:
         self.knowledge = knowledge
         self.analytics = analytics
-        self.litellm_base_url = litellm_base_url
-        self.litellm_api_key = litellm_api_key
+        self.llm_api_base = litellm_base_url or llm_api_base
+        self.llm_api_key = litellm_api_key if litellm_api_key is not None else llm_api_key
+        self.llm_model = model or llm_model
         self.fake_llm = fake_llm
-        self.model = model
         self.top_k = top_k
         self._graph = self._build()
 
@@ -173,7 +177,7 @@ class ResearchReportGraph:
         ]
         sql_result = state.get("sql_result")
         use_fake = should_use_fake_llm(
-            api_key=self.litellm_api_key,
+            api_key=self.llm_api_key,
             fake_flag=self.fake_llm,
         )
         if use_fake:
@@ -264,9 +268,9 @@ class ResearchReportGraph:
                 },
                 {"role": "user", "content": json.dumps(prompt)},
             ],
-            base_url=self.litellm_base_url,
-            api_key=self.litellm_api_key,
-            model=self.model,
+            base_url=self.llm_api_base,
+            api_key=self.llm_api_key,
+            model=self.llm_model,
             fake=False,
         )
         try:
