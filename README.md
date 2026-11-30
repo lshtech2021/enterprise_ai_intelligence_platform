@@ -49,6 +49,9 @@ scripts\windows\setup.bat
 rem full Docker stack + Alembic migrations
 scripts\windows\deploy.bat
 
+rem generate deploy/docker secrets (sync init SQL/S3 config for a fresh local stack)
+scripts\windows\generate-secrets.bat -SyncConfigs
+
 rem local dev: Docker dependencies on localhost + API/Web in new windows
 scripts\windows\dev-all.bat
 

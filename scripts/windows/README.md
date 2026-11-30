@@ -153,6 +153,7 @@ spike 会发布 PostgreSQL 5432、Valkey 6379、SeaweedFS 8333、docling 5001；
 | 脚本 | 作用 |
 |---|---|
 | `setup.bat` | 一次性准备 Python/Node 依赖与环境文件 |
+| `generate-secrets.bat` | 批量生成 `deploy\docker\.env` 密钥，可选同步初始化配置 |
 | `dev-shell.bat` | 打开已激活 `.venv` 的交互式 cmd |
 | `dev-infra.bat` | 启动带 localhost 端口映射的 Compose 依赖，并迁移 |
 | `dev-api.bat` | 主机运行 FastAPI（`uvicorn --reload`） |
@@ -303,6 +304,34 @@ Docker 模式执行迁移，或使用不含上述字符的密码。
 
 修改数据库密码时注意：`postgres/init-dbs.sql` 只在 **首次创建数据卷** 时执行；
 已有卷上的角色密码不会自动改变。
+
+### 批量生成部署密钥
+
+```bat
+rem 仅生成 deploy\docker\.env（默认）
+scripts\windows\generate-secrets.bat
+
+rem 查看计划，不写任何文件
+scripts\windows\generate-secrets.bat -DryRun
+
+rem 同时同步 init-dbs.sql / s3.json，使全新数据卷直接使用新密钥
+scripts\windows\generate-secrets.bat -SyncConfigs -Yes
+```
+
+说明：
+
+- 生成 12 个密码/密钥：PostgreSQL 根密码与各角色密码、Valkey、S3 secret、
+  Keycloak 管理员、LiteLLM master key、Superset 两个密钥。
+- 使用加密安全随机数，字符限定为 `A-Za-z0-9`（`LITELLM_MASTER_KEY` 带 `sk-`
+  前缀），避免 URL、`.env` 与 cmd 转义问题。
+- 不改 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、用户名等非生成项。
+- 每次写入前会备份到 `backups\secrets-<timestamp>\`。
+- 默认只改 `.env`。全新部署还需要 `init-dbs.sql` 与 `s3.json` 中的凭据匹配，
+  因此建议使用 `-SyncConfigs`；这两个是受版本管理的文件，生成后不要提交真实密钥。
+- 已存在的 Docker 数据卷不会自动更新凭据。轮换已有栈需要重置卷，或手工执行
+  `ALTER ROLE` 并更新 SeaweedFS 凭据。
+- 主机开发用的根 `.env` 不会被修改；如使用 `dev-api.bat` 连接轮换后的栈，
+  需要同步其中的 URL/密码。
 
 ## 常见问题
 

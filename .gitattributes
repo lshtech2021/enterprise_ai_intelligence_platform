@@ -2,6 +2,7 @@
 # cmd.exe can fail to resolve `call :label` in larger LF-only scripts.
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.ps1 text eol=crlf
 
 # Shell scripts stay LF.
 *.sh text eol=lf
