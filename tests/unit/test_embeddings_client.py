@@ -16,7 +16,7 @@ def _settings(**overrides: Any) -> Settings:
         "embedding_api_base": "https://embed.example/v1",
         "embedding_api_key": "sk-embed",
         "embedding_model": "text-embedding-v4",
-        "embedding_dim": 4,
+        "embedding_dim": 1536,
         "embedding_batch_size": 2,
         "embedding_send_dimensions": True,
     }
@@ -30,7 +30,7 @@ def _embedding_handler(requests: list[dict[str, Any]]) -> httpx.MockTransport:
         requests.append(payload)
         inputs = payload["input"]
         rows = [
-            {"index": index, "embedding": [float(ord(text))] * 4}
+            {"index": index, "embedding": [float(ord(text))] * 1536}
             for index, text in enumerate(inputs)
         ]
         # Out-of-order rows are legal; the client must sort by index.
@@ -47,11 +47,11 @@ async def test_embed_texts_batches_and_preserves_order() -> None:
         vectors = await embed_texts(["a", "b", "c"], settings=_settings(), client=client)
 
     assert [payload["input"] for payload in requests] == [["a", "b"], ["c"]]
-    assert all(payload["dimensions"] == 4 for payload in requests)
+    assert all(payload["dimensions"] == 1536 for payload in requests)
     assert vectors == [
-        [97.0, 97.0, 97.0, 97.0],
-        [98.0, 98.0, 98.0, 98.0],
-        [99.0, 99.0, 99.0, 99.0],
+        [97.0] * 1536,
+        [98.0] * 1536,
+        [99.0] * 1536,
     ]
 
 
@@ -89,6 +89,11 @@ async def test_embed_texts_reports_provider_error_body() -> None:
     assert "HTTP 400" in message
     assert "InvalidParameter" in message
     assert "batch size must not be larger than 10" in message
+
+
+async def test_embed_texts_rejects_dimension_not_matching_pgvector() -> None:
+    with pytest.raises(RuntimeError, match=r"vector\(1536\)"):
+        await embed_texts(["a"], settings=_settings(embedding_dim=1024))
 
 
 async def test_embed_texts_rejects_dimension_mismatch() -> None:

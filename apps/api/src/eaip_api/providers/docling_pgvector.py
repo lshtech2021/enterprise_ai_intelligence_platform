@@ -7,18 +7,17 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
+from eaip_domain.context import TenantContext
+from eaip_integration.knowledge import CitationChunk, DocumentIngestRequest
 from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eaip_api.db.models import Document, DocumentChunk, DocumentPage
 from eaip_api.providers.acl import build_retrieve_filter_clause
-
 from eaip_api.providers.chunking import chunk_text
 from eaip_api.providers.embeddings import embed_texts
 from eaip_api.settings import Settings, get_settings
 from eaip_api.storage.s3 import S3Storage
-from eaip_domain.context import TenantContext
-from eaip_integration.knowledge import CitationChunk, DocumentIngestRequest
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +61,10 @@ class DoclingPgVectorProvider:
             doc.status = "ready"
             await self.session.flush()
         except Exception:
-            doc.status = "failed"
-            await self.session.flush()
+            # The request-scoped transaction is rolled back by get_db_session.
+            # Updating status here would fail on an aborted transaction (e.g. a
+            # SQL error) and mask the original exception, so log and re-raise.
+            logger.exception("Document ingestion failed for %s", req.document_id)
             raise
 
         return job_id

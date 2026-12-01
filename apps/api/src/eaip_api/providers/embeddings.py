@@ -11,6 +11,7 @@ import httpx
 
 from eaip_api.settings import Settings, get_settings, openai_compatible_url
 
+# Keep in sync with document_chunks.embedding (vector(1536)).
 EMBEDDING_DIM = 1536
 
 
@@ -127,9 +128,15 @@ async def embed_texts(
     if not texts:
         return []
     cfg = settings or get_settings()
-    dim = cfg.embedding_dim or EMBEDDING_DIM
+    if cfg.embedding_dim != EMBEDDING_DIM:
+        raise RuntimeError(
+            f"EMBEDDING_DIM={cfg.embedding_dim} does not match the "
+            f"document_chunks.embedding column (vector({EMBEDDING_DIM})). "
+            f"Set EMBEDDING_DIM={EMBEDDING_DIM} and make the embedding model "
+            f"return {EMBEDDING_DIM} values."
+        )
     if should_use_fake_embeddings(cfg):
-        return [fake_embed(t, dim=dim) for t in texts]
+        return [fake_embed(t, dim=EMBEDDING_DIM) for t in texts]
 
     url = openai_compatible_url(cfg.resolved_embedding_api_base, "embeddings")
     headers = {
