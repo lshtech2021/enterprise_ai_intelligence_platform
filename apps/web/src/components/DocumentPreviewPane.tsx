@@ -10,7 +10,9 @@ import {
   CITE_HIGHLIGHT_CLASS,
   CITE_HIGHLIGHT_ID,
   detectPreviewKind,
+  highlightDocumentQuote,
   highlightHtml,
+  injectCiteHighlightStyles,
 } from "@/lib/preview";
 
 type Props = {
@@ -41,6 +43,7 @@ export function DocumentPreviewPane({
   const { api } = useAuth();
   const htmlIframeRef = useRef<HTMLIFrameElement>(null);
   const docxContainerRef = useRef<HTMLDivElement>(null);
+  const activeQuoteRef = useRef("");
 
   const [excerptContent, setExcerptContent] = useState("");
   const [excerptPageContent, setExcerptPageContent] = useState<string | null>(
@@ -59,6 +62,10 @@ export function DocumentPreviewPane({
   const [docxHtml, setDocxHtml] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const activeQuote =
+    excerptContent || citation?.quote || "";
+  activeQuoteRef.current = activeQuote;
 
   useEffect(() => {
     if (!citation) {
@@ -147,7 +154,9 @@ export function DocumentPreviewPane({
         if (kind === "html") {
           const raw = await content.blob.text();
           if (cancelled) return;
-          setHtmlSrcDoc(highlightHtml(raw, quote));
+          // Do not string-highlight XBRL/HTML — tags break the quote.
+          // Styles are injected so DOM marks are visible inside the iframe.
+          setHtmlSrcDoc(injectCiteHighlightStyles(raw));
         } else if (kind === "docx") {
           const result = await mammoth.convertToHtml({
             arrayBuffer: await content.blob.arrayBuffer(),
@@ -171,20 +180,40 @@ export function DocumentPreviewPane({
     };
   }, [api, citation]);
 
-  // Jump to highlight for HTML / DOCX when content or jumpToken changes.
+  const applyHtmlCiteHighlight = (behavior: ScrollBehavior = "smooth") => {
+    const doc = htmlIframeRef.current?.contentDocument;
+    if (!doc?.body) return false;
+    const matched = highlightDocumentQuote(doc, activeQuoteRef.current);
+    if (matched) scrollToCiteMark(doc, behavior);
+    return matched;
+  };
+
+  // DOM-highlight + jump for HTML when iframe content / quote / jumpToken changes.
   useEffect(() => {
     if (!citation) return;
     const kind = detectPreviewKind(mimeType, filename);
+    if (kind !== "html" || !htmlSrcDoc) return;
     const t = window.setTimeout(() => {
-      if (kind === "html") {
-        const doc = htmlIframeRef.current?.contentDocument;
-        scrollToCiteMark(doc, "smooth");
-      } else if (kind === "docx") {
-        scrollToCiteMark(docxContainerRef.current, "smooth");
-      }
+      applyHtmlCiteHighlight("smooth");
     }, 80);
     return () => window.clearTimeout(t);
-  }, [citation, jumpToken, mimeType, filename, htmlSrcDoc, docxHtml]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- applyHtmlCiteHighlight closes over refs
+  }, [citation, jumpToken, mimeType, filename, htmlSrcDoc, activeQuote]);
+
+  // Jump to highlight for DOCX when content or jumpToken changes.
+  useEffect(() => {
+    if (!citation) return;
+    const kind = detectPreviewKind(mimeType, filename);
+    if (kind !== "docx") return;
+    const t = window.setTimeout(() => {
+      const root = docxContainerRef.current;
+      if (root && activeQuoteRef.current) {
+        highlightDocumentQuote(root.ownerDocument, activeQuoteRef.current, root);
+      }
+      scrollToCiteMark(root, "smooth");
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [citation, jumpToken, mimeType, filename, docxHtml, activeQuote]);
 
   const kind = useMemo(
     () => detectPreviewKind(mimeType, filename),
@@ -205,7 +234,7 @@ export function DocumentPreviewPane({
 
   const title = excerptTitle || citation.documentTitle || "Document";
   const page = excerptPage ?? citation.pageNumber;
-  const quote = excerptContent || citation.quote || "";
+  const quote = activeQuote;
 
   return (
     <aside
@@ -286,12 +315,7 @@ export function DocumentPreviewPane({
                 srcDoc={htmlSrcDoc}
                 sandbox="allow-same-origin"
                 className="h-[min(70vh,640px)] w-full bg-white"
-                onLoad={() =>
-                  scrollToCiteMark(
-                    htmlIframeRef.current?.contentDocument,
-                    "smooth",
-                  )
-                }
+                onLoad={() => applyHtmlCiteHighlight("smooth")}
               />
             )}
           {!previewLoading && !previewError && kind === "docx" && (

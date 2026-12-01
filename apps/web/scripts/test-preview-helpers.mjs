@@ -1,12 +1,12 @@
 /**
  * Lightweight Node checks for citation quote-matching helpers.
- * Run: node --experimental-strip-types OR via npx tsx importing ../src/lib/preview.ts
+ * Run: npm run test:preview
  *
- * This file mirrors the critical pure algorithms so CI can assert without a full Jest setup.
+ * Mirrors critical pure algorithms so CI can assert without a full Jest setup.
  */
 
 function normalizeQuoteText(value) {
-  return value.replace(/\s+/g, " ").trim();
+  return value.replace(/[\s\u00a0\u202f]+/g, " ").trim();
 }
 
 function findNormalizedQuoteIndex(haystack, quote) {
@@ -95,6 +95,58 @@ function highlightHtml(html, quote) {
   });
 }
 
+function extractCiteSearchPhrases(quote) {
+  if (!quote) return [];
+  const phrases = [];
+  const seen = new Set();
+
+  const add = (raw) => {
+    const n = normalizeQuoteText(raw);
+    if (n.length < 12) return;
+    const letters = (n.match(/[a-zA-Z]/g) || []).length;
+    if (letters < 10) return;
+    const key = n.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    phrases.push(n);
+  };
+
+  for (const line of quote.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || /^[\s|:\-]+$/.test(trimmed)) continue;
+    const cells = trimmed
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim())
+      .filter((c, i, arr) => Boolean(c) && c !== arr[i - 1]);
+    add(cells.join(" "));
+  }
+
+  add(quote.replace(/\|/g, " "));
+
+  const longest = phrases.reduce(
+    (best, p) => (p.length > best.length ? p : best),
+    "",
+  );
+  if (longest.length > 80) {
+    for (const sentence of longest.split(/(?<=[.!?])\s+/)) {
+      add(sentence);
+    }
+  }
+
+  phrases.sort((a, b) => b.length - a.length);
+  return phrases.slice(0, 16);
+}
+
+function injectCiteHighlightStyles(html) {
+  const styleTag = `<style id="eaip-cite-style">mark.eaip-cite-hl{}</style>`;
+  if (/<\/head>/i.test(html)) {
+    return html.replace(/<\/head>/i, `${styleTag}</head>`);
+  }
+  return `${styleTag}${html}`;
+}
+
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
@@ -117,6 +169,51 @@ assert(result.byIndex.has(1) && result.byIndex.has(2), "covers item indexes");
 
 const html = highlightHtml("<p>Alpha fill rate dropped omega</p>", "fill rate dropped");
 assert(html.includes('id="eaip-cite-hl"'), "html gets anchored mark");
-assert(html.includes("class=\"eaip-cite-hl\""), "html mark has highlight class");
+assert(html.includes('class="eaip-cite-hl"'), "html mark has highlight class");
+
+const mdQuote = `| Services (1) | 123,301 | 109,158 |
+| Total net sales | $ | 478,834 |
+
+(1)Services net sales include amortization of the deferred value of services bundled in the sales price of certain products.
+
+iPhone
+
+iPhone net sales increased during 2026 compared to 2025 due to higher net sales of Pro models.
+
+Mac`;
+
+const phrases = extractCiteSearchPhrases(mdQuote);
+assert(
+  phrases.some((p) =>
+    /iPhone net sales increased during 2026 compared to 2025/i.test(p),
+  ),
+  "extracts iPhone prose sentence from markdown table chunk",
+);
+assert(
+  phrases.some((p) => /Services net sales include amortization/i.test(p)),
+  "extracts footnote prose from markdown chunk",
+);
+assert(
+  !phrases.some((p) => p.includes("|")),
+  "phrases do not retain markdown pipes",
+);
+
+// Simulate XBRL-ish HTML where the quote is split across tags + NBSP
+const xbrlHaystack = normalizeQuoteText(
+  "iPhone\u00a0net sales increased during 2026 compared to 2025 due to higher net sales of Pro models.",
+);
+const prose = phrases.find((p) =>
+  /^iPhone net sales increased during 2026 compared to 2025/i.test(p),
+);
+assert(prose, "isolated iPhone sentence is a candidate phrase");
+assert(
+  findNormalizedQuoteIndex(xbrlHaystack, prose) != null,
+  "prose phrase matches NBSP-normalized XBRL text",
+);
+
+const withStyle = injectCiteHighlightStyles(
+  "<html><head><title>x</title></head><body>hi</body></html>",
+);
+assert(withStyle.includes('id="eaip-cite-style"'), "injects style into head");
 
 console.log("preview helper checks passed");
