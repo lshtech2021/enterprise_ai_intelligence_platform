@@ -48,3 +48,31 @@ body {
     scroll-behavior: auto;
   }
 }
+
+/* Citation highlight box (PDF text layer, HTML srcDoc, DOCX HTML) */
+.eaip-cite-hl,
+mark.eaip-cite-hl {
+  background: rgba(251, 191, 36, 0.55);
+  color: inherit;
+  border: 1.5px solid #d97706;
+  border-radius: 3px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25);
+}
+
+.react-pdf__Page {
+  margin: 0 auto 1rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.react-pdf__Page__textContent {
+  user-select: text;
+}
+
+.react-pdf__Page__textContent mark.eaip-cite-hl {
+  /* Keep highlight visible above transparent text layer glyphs */
+  position: relative;
+  z-index: 1;
+}

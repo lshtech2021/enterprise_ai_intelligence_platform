@@ -30,6 +30,7 @@ export function ResearchWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ResearchReport | null>(null);
   const [selected, setSelected] = useState<SelectedCitation | null>(null);
+  const [jumpToken, setJumpToken] = useState(0);
   const [mobileShowPreview, setMobileShowPreview] = useState(false);
 
   async function onSubmit(e: FormEvent) {
@@ -43,6 +44,7 @@ export function ResearchWorkspace() {
     setError(null);
     setReport(null);
     setSelected(null);
+    setJumpToken(0);
     setMobileShowPreview(false);
     try {
       const result = await api.research(q);
@@ -57,11 +59,13 @@ export function ResearchWorkspace() {
 
   function selectCitation(citation: SelectedCitation) {
     setSelected(citation);
+    setJumpToken((n) => n + 1);
     setMobileShowPreview(true);
   }
 
   function clearCitation() {
     setSelected(null);
+    setJumpToken(0);
     setMobileShowPreview(false);
   }
 
@@ -130,6 +134,7 @@ export function ResearchWorkspace() {
             citation={selected}
             onClear={clearCitation}
             showBack={Boolean(selected)}
+            jumpToken={jumpToken}
           />
         </div>
       </div>

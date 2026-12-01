@@ -1,24 +1,47 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import mammoth from "mammoth";
 import { useAuth } from "./DevAuthProvider";
 import { CitationPanel } from "./CitationPanel";
+import { PdfCitationViewer } from "./PdfCitationViewer";
 import type { SelectedCitation } from "@/lib/api";
-import { detectPreviewKind, highlightHtml } from "@/lib/preview";
+import {
+  CITE_HIGHLIGHT_CLASS,
+  CITE_HIGHLIGHT_ID,
+  detectPreviewKind,
+  highlightHtml,
+} from "@/lib/preview";
 
 type Props = {
   citation: SelectedCitation | null;
   onClear: () => void;
   showBack?: boolean;
+  /** Incremented on each citation click so jump re-runs for the same cite. */
+  jumpToken?: number;
 };
+
+function scrollToCiteMark(
+  root: ParentNode | Document | null | undefined,
+  behavior: ScrollBehavior = "smooth",
+) {
+  if (!root) return;
+  const mark =
+    root.querySelector(`#${CITE_HIGHLIGHT_ID}`) ||
+    root.querySelector(`.${CITE_HIGHLIGHT_CLASS}`);
+  mark?.scrollIntoView({ block: "center", behavior });
+}
 
 export function DocumentPreviewPane({
   citation,
   onClear,
   showBack = false,
+  jumpToken = 0,
 }: Props) {
   const { api } = useAuth();
+  const htmlIframeRef = useRef<HTMLIFrameElement>(null);
+  const docxContainerRef = useRef<HTMLDivElement>(null);
+
   const [excerptContent, setExcerptContent] = useState("");
   const [excerptPageContent, setExcerptPageContent] = useState<string | null>(
     null,
@@ -148,6 +171,21 @@ export function DocumentPreviewPane({
     };
   }, [api, citation]);
 
+  // Jump to highlight for HTML / DOCX when content or jumpToken changes.
+  useEffect(() => {
+    if (!citation) return;
+    const kind = detectPreviewKind(mimeType, filename);
+    const t = window.setTimeout(() => {
+      if (kind === "html") {
+        const doc = htmlIframeRef.current?.contentDocument;
+        scrollToCiteMark(doc, "smooth");
+      } else if (kind === "docx") {
+        scrollToCiteMark(docxContainerRef.current, "smooth");
+      }
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [citation, jumpToken, mimeType, filename, htmlSrcDoc, docxHtml]);
+
   const kind = useMemo(
     () => detectPreviewKind(mimeType, filename),
     [mimeType, filename],
@@ -231,10 +269,11 @@ export function DocumentPreviewPane({
             </p>
           )}
           {!previewLoading && !previewError && kind === "pdf" && objectUrl && (
-            <iframe
-              title={`PDF preview: ${title}`}
-              src={`${objectUrl}#page=${page ?? 1}`}
-              className="h-[min(70vh,640px)] w-full"
+            <PdfCitationViewer
+              fileUrl={objectUrl}
+              pageNumber={page}
+              quote={quote}
+              jumpToken={jumpToken}
             />
           )}
           {!previewLoading &&
@@ -242,15 +281,23 @@ export function DocumentPreviewPane({
             kind === "html" &&
             htmlSrcDoc && (
               <iframe
+                ref={htmlIframeRef}
                 title={`HTML preview: ${title}`}
                 srcDoc={htmlSrcDoc}
                 sandbox="allow-same-origin"
                 className="h-[min(70vh,640px)] w-full bg-white"
+                onLoad={() =>
+                  scrollToCiteMark(
+                    htmlIframeRef.current?.contentDocument,
+                    "smooth",
+                  )
+                }
               />
             )}
           {!previewLoading && !previewError && kind === "docx" && (
             <div
-              className="prose prose-sm max-w-none px-4 py-3 text-ink [&_mark]:rounded [&_mark]:bg-amber-200/80"
+              ref={docxContainerRef}
+              className="prose prose-sm max-w-none px-4 py-3 text-ink"
               dangerouslySetInnerHTML={{
                 __html:
                   docxHtml ||
