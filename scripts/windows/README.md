@@ -114,7 +114,7 @@ scripts\windows\dev-all.bat --no-infra
 | 服务 | 端口 |
 |---|---|
 | PostgreSQL | 5432 |
-| Valkey | 6379 |
+| Valkey | 6379（可用 `EAIP_DEV_VALKEY_PORT` 覆盖） |
 | SeaweedFS S3 | 8333 |
 | Docling | 5001 |
 | LiteLLM | 4000 |
@@ -126,6 +126,10 @@ scripts\windows\dev-all.bat --no-infra
 > 请先停止冲突服务，或修改
 > `deploy\docker\docker-compose.dev-ports.yml` 的映射，并同步更新根 `.env`
 > 中的 `DATABASE_URL`、`VALKEY_URL`、`S3_ENDPOINT`、`DOCLING_BASE_URL` 等地址。
+>
+> Valkey 端口可以单独覆盖：在 `deploy\docker\.env` 设置
+> `EAIP_DEV_VALKEY_PORT=16379`（dev-infra 与 spike 都会使用），并把根 `.env`
+> 的 `VALKEY_URL` 改为 `localhost:16379`。
 
 用 `--minimal` 时，默认的 fake LLM / fake embeddings / fake Superset
 （见根 `.env`）足以跑通文档上传、检索和报告的最小切片。
@@ -145,7 +149,8 @@ rem 删除 spike 数据卷，需要输入 WIPE 确认
 scripts\windows\spike.bat down --wipe
 ```
 
-spike 会发布 PostgreSQL 5432、Valkey 6379、SeaweedFS 8333、docling 5001；
+spike 会发布 PostgreSQL 5432、Valkey 6379（或 `EAIP_DEV_VALKEY_PORT`）、
+SeaweedFS 8333、docling 5001；
 同样会进行端口冲突检查。
 
 ## 脚本清单
@@ -342,6 +347,16 @@ scripts\windows\generate-secrets.bat -SyncConfigs -Yes
 `dev-infra.bat`、`spike.bat`、`deploy.bat` 会在启动前检查端口并明确提示。
 本机若安装了 PostgreSQL 服务（常见占用 5432），可停止该服务，或调整
 `docker-compose.dev-ports.yml` 与根 `.env` 的地址。
+
+例如 WSL 中的 `redis-server` 常占用 6379。无需停止它，可在
+`deploy\docker\.env` 中设置：
+
+```bat
+EAIP_DEV_VALKEY_PORT=16379
+```
+
+然后把根 `.env` 的 `VALKEY_URL` 改为
+`redis://:密码@localhost:16379/0`。`dev-infra.bat` 与 `spike.bat` 都会使用该端口。
 
 **API 启动但请求报数据库错误**
 本地 API 默认读取根 `.env` 的 `DATABASE_URL`。确认 `dev-infra.bat`/spike 已启动，

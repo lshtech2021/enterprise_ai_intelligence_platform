@@ -12,6 +12,7 @@ for %%A in (%*) do (
 )
 
 call "%EAIP_LIB%" title "EAIP status"
+call "%EAIP_LIB%" load_db_env
 
 where docker >nul 2>nul
 if errorlevel 1 (
@@ -47,7 +48,7 @@ call :probe "Docling    " "http://localhost:5001/health"
 echo.
 echo Host-published ports (dev-infra / spike only):
 call :port_state "PostgreSQL" 5432
-call :port_state "Valkey    " 6379
+call :port_state "Valkey    " %VALKEY_HOST_PORT%
 call :port_state "SeaweedFS " 8333
 
 echo.

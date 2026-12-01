@@ -61,15 +61,17 @@ call "%EAIP_LIB%" require_docker
 if errorlevel 1 exit /b 1
 call "%EAIP_LIB%" ensure_env_file
 if errorlevel 1 exit /b 1
+call "%EAIP_LIB%" load_db_env
 
 call "%EAIP_LIB%" any_spike_containers
 if not errorlevel 1 goto :ports_ok
-for %%P in (5432 6379 8333 5001) do (
+for %%P in (5432 %VALKEY_HOST_PORT% 8333 5001) do (
   call "%EAIP_LIB%" port_free %%P
   if errorlevel 1 (
     echo [ERROR] Host port %%P is already in use.
     echo         Stop the conflicting service before starting eaip-spike.
-    echo         A local PostgreSQL on 5432 is a common cause.
+    echo         A local PostgreSQL on 5432 or Redis on 6379 is a common cause.
+    echo         Set EAIP_DEV_VALKEY_PORT in deploy\docker\.env to remap Valkey.
     exit /b 1
   )
 )
@@ -143,6 +145,6 @@ echo   status        Show eaip-spike containers.
 echo   down          Stop the spike stack.
 echo   --wipe        With down: also delete spike volumes, after confirmation.
 echo.
-echo The spike stack publishes PostgreSQL 5432, Valkey 6379, SeaweedFS 8333
-echo and docling-serve 5001 on the host.
+echo The spike stack publishes PostgreSQL 5432, Valkey 6379 (or EAIP_DEV_VALKEY_PORT),
+echo SeaweedFS 8333 and docling-serve 5001 on the host.
 exit /b 0

@@ -47,14 +47,14 @@ call "%EAIP_LIB%" any_full_containers
 if not errorlevel 1 goto :ports_ok
 call "%EAIP_LIB%" any_spike_containers
 if not errorlevel 1 goto :ports_ok
-set "PORTS=5432 6379 8333 5001"
-if not "%MINIMAL%"=="1" set "PORTS=5432 6379 8333 5001 4000 8080 8088"
+set "PORTS=5432 %VALKEY_HOST_PORT% 8333 5001"
+if not "%MINIMAL%"=="1" set "PORTS=5432 %VALKEY_HOST_PORT% 8333 5001 4000 8080 8088"
 for %%P in (%PORTS%) do (
   call "%EAIP_LIB%" port_free %%P
   if errorlevel 1 (
     echo [ERROR] Host port %%P is already in use.
-    echo         Stop the conflicting service, or change the mapping in
-    echo         deploy\docker\docker-compose.dev-ports.yml and the URLs in .env.
+    echo         Stop the conflicting service, set EAIP_DEV_VALKEY_PORT in
+    echo         deploy\docker\.env, or change the mapping and URLs in .env.
     exit /b 1
   )
 )
@@ -102,7 +102,7 @@ if "%DO_MIGRATE%"=="1" (
 echo.
 echo [DONE] Local dev infrastructure is available:
 echo   PostgreSQL   127.0.0.1:5432
-echo   Valkey       127.0.0.1:6379
+echo   Valkey       127.0.0.1:%VALKEY_HOST_PORT%
 echo   SeaweedFS    127.0.0.1:8333
 echo   Docling      http://localhost:5001
 if not "%MINIMAL%"=="1" echo   Keycloak     http://localhost:8080

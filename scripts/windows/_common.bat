@@ -170,11 +170,13 @@ rem ===========================================================================
 set "PG_ROOT_USER=eaip_admin"
 set "EAIP_APP_PASSWORD=eaip_app_dev_change_me"
 set "VALKEY_PASSWORD=valkey_dev_change_me"
+set "VALKEY_HOST_PORT=6379"
 if not exist "%ENV_FILE%" exit /b 0
 for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ENV_FILE%") do (
   if /i "%%A"=="PG_ROOT_USER" set "PG_ROOT_USER=%%B"
   if /i "%%A"=="EAIP_APP_PASSWORD" set "EAIP_APP_PASSWORD=%%B"
   if /i "%%A"=="VALKEY_PASSWORD" set "VALKEY_PASSWORD=%%B"
+  if /i "%%A"=="EAIP_DEV_VALKEY_PORT" if not "%%B"=="" set "VALKEY_HOST_PORT=%%B"
 )
 exit /b 0
 

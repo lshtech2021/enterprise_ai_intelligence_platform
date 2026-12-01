@@ -22,7 +22,8 @@ services:
       - eaip-edge
       - eaip-internal
     ports:
-      - "127.0.0.1:6379:6379"
+      # Override EAIP_DEV_VALKEY_PORT in deploy\docker\.env when 6379 is taken.
+      - "127.0.0.1:${EAIP_DEV_VALKEY_PORT:-6379}:6379"
 
   seaweedfs:
     networks:
