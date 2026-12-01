@@ -304,7 +304,8 @@ scripts\windows\test.bat --all
 `LLM_API_KEY`、`EMBEDDING_API_KEY` 等也可以只通过进程环境变量提供：
 pydantic-settings 中环境变量优先于 `.env`。完整 Docker 部署时，Compose 也会用宿主
 环境变量进行 `${...}` 插值，因此同样不必把 Key 写进 `.env`。修改 Key 后需要重启 API
-（或重建容器）才会生效。
+（或重建容器）才会生效。使用 DeepSeek V4 系列时，可设置 `LLM_THINKING=disabled` 关闭
+默认思考模式（仅在该接口支持 `thinking` 参数时使用）。
 
 `deploy\docker\.env.example` 默认启用 `EAIP_AUTH_DISABLED=1` 以及
 `EAIP_FAKE_LLM` / `EAIP_FAKE_EMBEDDINGS` / `EAIP_FAKE_SUPERSET`，使本地全栈部署无需

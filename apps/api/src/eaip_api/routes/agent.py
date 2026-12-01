@@ -47,6 +47,7 @@ def _build_graph(
         llm_api_base=settings.llm_api_base,
         llm_api_key=settings.llm_api_key,
         llm_model=settings.llm_model,
+        llm_thinking=settings.llm_thinking,
         fake_llm=settings.fake_llm if settings.fake_llm else None,
     )
 

@@ -59,6 +59,12 @@ class Settings(BaseSettings):
         default="gpt-4o-mini",
         validation_alias=AliasChoices("LLM_MODEL", "llm_model"),
     )
+    # Optional DeepSeek-style thinking switch; leave blank for providers that do
+    # not support the top-level `thinking` parameter.
+    llm_thinking: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LLM_THINKING", "llm_thinking"),
+    )
 
     # Embeddings — same OpenAI-compatible pattern; blank base/key inherit from LLM
     embedding_api_base: str = Field(
@@ -117,6 +123,18 @@ class Settings(BaseSettings):
         validation_alias="EAIP_ANALYTICS_USE_CORE_DB",
     )
     analytics_statement_timeout_ms: int = 10_000
+
+    @field_validator("llm_thinking")
+    @classmethod
+    def _llm_thinking_allowed(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if not normalized:
+            return None
+        if normalized not in {"enabled", "disabled"}:
+            raise ValueError("llm_thinking must be 'enabled' or 'disabled'")
+        return normalized
 
     @field_validator("embedding_dim")
     @classmethod

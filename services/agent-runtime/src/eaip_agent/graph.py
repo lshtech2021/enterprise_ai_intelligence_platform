@@ -103,6 +103,7 @@ class ResearchReportGraph:
         llm_api_base: str = "http://localhost:4000",
         llm_api_key: str = "",
         llm_model: str = "gpt-4o-mini",
+        llm_thinking: str | None = None,
         fake_llm: bool | None = None,
         # Back-compat aliases
         litellm_base_url: str | None = None,
@@ -115,6 +116,7 @@ class ResearchReportGraph:
         self.llm_api_base = litellm_base_url or llm_api_base
         self.llm_api_key = litellm_api_key if litellm_api_key is not None else llm_api_key
         self.llm_model = model or llm_model
+        self.llm_thinking = llm_thinking
         self.fake_llm = fake_llm
         self.top_k = top_k
         self._graph = self._build()
@@ -271,6 +273,7 @@ class ResearchReportGraph:
             base_url=self.llm_api_base,
             api_key=self.llm_api_key,
             model=self.llm_model,
+            thinking=self.llm_thinking,
             fake=False,
         )
         try:

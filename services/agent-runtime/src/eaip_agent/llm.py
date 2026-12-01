@@ -33,6 +33,27 @@ def should_use_fake_llm(
     return not bool(api_key and str(api_key).strip())
 
 
+def _provider_error_detail(response: httpx.Response) -> str:
+    """Extract the provider's error message so a 4xx is diagnosable."""
+    text = response.text.strip()
+    try:
+        body = response.json()
+    except ValueError:
+        return text[:1000] or "<empty response body>"
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            parts = [error.get("code") or error.get("type"), error.get("message")]
+            detail = ": ".join(str(part) for part in parts if part)
+            if detail:
+                return detail[:1000]
+        for key in ("message", "code", "error"):
+            value = body.get(key)
+            if isinstance(value, str) and value:
+                return value[:1000]
+    return text[:1000] or "<empty response body>"
+
+
 async def chat_completion(
     messages: list[dict[str, str]],
     *,
@@ -41,12 +62,16 @@ async def chat_completion(
     model: str = "gpt-4o-mini",
     fake: bool | None = None,
     temperature: float = 0.2,
+    thinking: str | None = None,
+    client: httpx.AsyncClient | None = None,
 ) -> str:
     """
     Return assistant content from a custom OpenAI-compatible endpoint, or a fake reply.
 
     ``base_url``, ``api_key``, and ``model`` are expected to come from Settings
-    (``llm_api_base``, ``llm_api_key``, ``llm_model``).
+    (``llm_api_base``, ``llm_api_key``, ``llm_model``). ``thinking`` is the
+    DeepSeek-style ``thinking.type`` switch ("enabled"/"disabled"); leave it
+    unset for providers that do not support that parameter.
     """
     if should_use_fake_llm(api_key=api_key, fake_flag=fake):
         return _fake_completion(messages)
@@ -61,10 +86,22 @@ async def chat_completion(
         "messages": messages,
         "temperature": temperature,
     }
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
-        data = response.json()
+    if thinking:
+        payload["thinking"] = {"type": thinking}
+
+    owned_client = client is None
+    http = client or httpx.AsyncClient(timeout=60.0)
+    try:
+        response = await http.post(url, headers=headers, json=payload)
+    finally:
+        if owned_client:
+            await http.aclose()
+    if response.is_error:
+        raise RuntimeError(
+            f"LLM request failed: HTTP {response.status_code} from {url} "
+            f"(model={model!r}): {_provider_error_detail(response)}"
+        )
+    data = response.json()
     choices = data.get("choices") or []
     if not choices:
         raise RuntimeError("LLM returned no choices")

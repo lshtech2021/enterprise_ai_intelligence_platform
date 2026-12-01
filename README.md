@@ -31,6 +31,7 @@ export EAIP_FAKE_SUPERSET=1
 # export LLM_API_BASE=https://api.openai.com
 # export LLM_API_KEY=sk-...
 # export LLM_MODEL=gpt-4o-mini
+# export LLM_THINKING=disabled     # DeepSeek V4 reasons by default
 # export EMBEDDING_MODEL=text-embedding-3-small
 # export EMBEDDING_DIM=1536        # must match document_chunks.embedding
 # export EMBEDDING_BATCH_SIZE=10   # Alibaba text-embedding-v4 caps at 10
