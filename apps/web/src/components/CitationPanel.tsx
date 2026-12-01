@@ -9,6 +9,8 @@ type Props = {
   loading?: boolean;
   error?: string | null;
   onClear?: () => void;
+  /** Hide title chrome when embedded inside DocumentPreviewPane */
+  compact?: boolean;
 };
 
 function highlightExcerpt(pageContent: string, excerpt: string) {
@@ -34,6 +36,7 @@ export function CitationPanel({
   loading,
   error,
   onClear,
+  compact = false,
 }: Props) {
   if (loading) {
     return (
@@ -63,32 +66,42 @@ export function CitationPanel({
       className="scroll-mt-24 rounded border border-accent/40 bg-accent-muted/30 p-4"
       aria-label="Cited document excerpt"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-ink-subtle">
-            Cited excerpt
-          </p>
-          <h3 className="mt-1 font-serif text-lg text-ink">
-            {documentTitle || "Document"}
-          </h3>
-          <p className="mt-1 text-xs text-ink-muted">
-            {pageNumber != null ? `Page ${pageNumber}` : "Page unknown"}
-            {sectionPath ? ` · ${sectionPath}` : ""}
-          </p>
+      {!compact && (
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-ink-subtle">
+              Cited excerpt
+            </p>
+            <h3 className="mt-1 font-serif text-lg text-ink">
+              {documentTitle || "Document"}
+            </h3>
+            <p className="mt-1 text-xs text-ink-muted">
+              {pageNumber != null ? `Page ${pageNumber}` : "Page unknown"}
+              {sectionPath ? ` · ${sectionPath}` : ""}
+            </p>
+          </div>
+          {onClear && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="shrink-0 text-xs text-ink-subtle hover:text-ink hover:underline"
+            >
+              Clear
+            </button>
+          )}
         </div>
-        {onClear && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="shrink-0 text-xs text-ink-subtle hover:text-ink hover:underline"
-          >
-            Clear
-          </button>
-        )}
-      </div>
+      )}
+      {compact && (
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
+          Cited excerpt
+          {pageNumber != null ? ` · p.${pageNumber}` : ""}
+        </p>
+      )}
 
       {highlighted ? (
-        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-ink">
+        <p
+          className={`${compact ? "" : "mt-3 "}whitespace-pre-wrap text-sm leading-relaxed text-ink`}
+        >
           {highlighted.before}
           <mark className="rounded bg-amber-200/80 px-0.5 text-ink">
             {highlighted.match}
@@ -96,7 +109,9 @@ export function CitationPanel({
           {highlighted.after}
         </p>
       ) : (
-        <blockquote className="mt-3 border-l-2 border-accent pl-3 text-sm leading-relaxed text-ink whitespace-pre-wrap">
+        <blockquote
+          className={`${compact ? "" : "mt-3 "}border-l-2 border-accent pl-3 text-sm leading-relaxed text-ink whitespace-pre-wrap`}
+        >
           {content || "No excerpt text is available for this citation."}
         </blockquote>
       )}

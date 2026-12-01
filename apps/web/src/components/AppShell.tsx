@@ -14,27 +14,33 @@ const NAV = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { enabled, identity } = useAuth();
+  const wide = pathname.startsWith("/dashboard");
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-border bg-surface-raised">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-border/80 bg-surface-raised/90 backdrop-blur-md">
+        <div
+          className={`mx-auto w-full px-4 sm:px-6 ${wide ? "max-w-7xl" : "max-w-6xl"}`}
+        >
           <div className="flex h-14 items-center justify-between gap-4">
-            <div className="flex items-center gap-8">
+            <div className="flex items-center gap-8 min-w-0">
               <Link
                 href="/documents"
-                className="font-serif text-lg tracking-tight text-ink"
+                className="font-serif text-lg tracking-tight text-ink shrink-0"
               >
                 EAIP
               </Link>
-              <nav className="hidden sm:flex items-center gap-1" aria-label="Main">
+              <nav
+                className="hidden sm:flex items-center gap-1"
+                aria-label="Main"
+              >
                 {NAV.map((item) => {
                   const active = pathname.startsWith(item.href);
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`rounded px-3 py-1.5 text-sm transition-colors ${
+                      className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
                         active
                           ? "bg-accent-muted text-accent font-medium"
                           : "text-ink-muted hover:text-ink hover:bg-surface-muted"
@@ -46,10 +52,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 })}
               </nav>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 shrink-0">
               {enabled && (
                 <span
-                  className="hidden md:inline text-xs text-ink-subtle"
+                  className="hidden md:inline rounded-full bg-surface-muted px-2 py-0.5 text-[11px] uppercase tracking-wide text-ink-subtle"
                   title={`User ${identity.userId}`}
                 >
                   Dev auth
@@ -68,7 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded px-3 py-1 text-sm whitespace-nowrap ${
+                  className={`rounded-md px-3 py-1 text-sm whitespace-nowrap ${
                     active
                       ? "bg-accent-muted text-accent font-medium"
                       : "text-ink-muted"
@@ -81,7 +87,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
       </header>
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 sm:px-6 py-8">
+      <main
+        className={`flex-1 mx-auto w-full px-4 sm:px-6 py-8 ${
+          wide ? "max-w-7xl" : "max-w-6xl"
+        }`}
+      >
         {children}
       </main>
     </div>

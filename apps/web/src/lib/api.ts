@@ -34,6 +34,22 @@ export type Citation = {
   chunk_id?: string;
 };
 
+export type SelectedCitation = {
+  documentId: string;
+  documentTitle?: string;
+  pageNumber: number | null;
+  chunkId?: string | null;
+  quote?: string | null;
+};
+
+export type DocumentContentBlob = {
+  blob: Blob;
+  mimeType: string;
+  filename: string | null;
+  title: string | null;
+  objectUrl: string;
+};
+
 export type CitationExcerpt = {
   document_id: string;
   document_title: string;
@@ -175,6 +191,33 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       );
       if (!res.ok) throw await parseError(res);
       return res.json();
+    },
+
+    async getDocumentContent(
+      documentId: string,
+      download = false,
+    ): Promise<DocumentContentBlob> {
+      const qs = download ? "?download=true" : "";
+      const res = await fetch(
+        `${base}/api/v1/documents/${encodeURIComponent(documentId)}/content${qs}`,
+        {
+          method: "GET",
+          headers: buildHeaders(opts, undefined, true),
+          cache: "no-store",
+        },
+      );
+      if (!res.ok) throw await parseError(res);
+      const blob = await res.blob();
+      const mimeType =
+        res.headers.get("Content-Type")?.split(";")[0]?.trim() ||
+        blob.type ||
+        "application/octet-stream";
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const match = /filename="([^"]+)"/i.exec(disposition);
+      const filename = match?.[1] ?? null;
+      const title = res.headers.get("X-Document-Title");
+      const objectUrl = URL.createObjectURL(blob);
+      return { blob, mimeType, filename, title, objectUrl };
     },
 
     async uploadDocument(file: File, title?: string): Promise<DocumentRecord> {

@@ -4,7 +4,7 @@
 
 :root {
   /* Slate / teal enterprise palette */
-  --color-surface: #f1f5f9;
+  --color-surface: #eef2f6;
   --color-surface-raised: #ffffff;
   --color-surface-muted: #e2e8f0;
   --color-ink: #0f172a;
@@ -19,15 +19,32 @@
   --color-status-processing: #0369a1;
   --color-status-ready: #0f766e;
   --color-status-failed: #b91c1c;
+  --shell-max: 72rem; /* max-w-6xl */
+  --shell-max-wide: 80rem; /* max-w-7xl */
 }
 
 body {
-  background: var(--color-surface);
+  background:
+    radial-gradient(1200px 480px at 12% -10%, rgba(15, 118, 110, 0.08), transparent 55%),
+    radial-gradient(900px 420px at 88% 0%, rgba(15, 23, 42, 0.05), transparent 50%),
+    var(--color-surface);
   color: var(--color-ink);
   font-family: var(--font-dm-sans), system-ui, sans-serif;
+  min-height: 100vh;
 }
 
 ::selection {
   background: var(--color-accent-muted);
   color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

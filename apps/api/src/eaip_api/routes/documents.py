@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -145,6 +146,30 @@ async def get_document_excerpt(
     if excerpt is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     return CitationExcerptOut(**excerpt)
+
+
+@router.get("/api/v1/documents/{document_id}/content")
+async def get_document_content(
+    document_id: UUID,
+    download: bool = False,
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> Response:
+    """Stream the original uploaded file for inline preview (or forced download)."""
+    payload = await service.get_document_content(ctx, document_id)
+    if payload is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    disposition = "attachment" if download else "inline"
+    filename = str(payload["filename"]).replace('"', "")
+    return Response(
+        content=payload["data"],
+        media_type=str(payload["mime_type"]),
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{filename}"',
+            "Cache-Control": "private, max-age=60",
+            "X-Document-Title": str(payload["title"]),
+        },
+    )
 
 
 @router.delete("/api/v1/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

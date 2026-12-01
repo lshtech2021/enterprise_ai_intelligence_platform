@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AskQuestionForm } from "@/components/AskQuestionForm";
+import { PageHeader } from "@/components/PageHeader";
+import { ResearchWorkspace } from "@/components/ResearchWorkspace";
+import { SectionLabel } from "@/components/SectionLabel";
 import { SupersetEmbed } from "@/components/SupersetEmbed";
 import { useAuth } from "@/components/DevAuthProvider";
 
@@ -40,21 +42,18 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="font-serif text-2xl text-ink">Dashboard</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Upload ops docs, review KPI embeds, then ask the agent for a cited
-          root-cause report combining SQL metrics and document evidence.
-        </p>
-        {metricsCount !== null && (
-          <p className="mt-1 text-xs text-ink-subtle">
-            Semantic metrics available: {metricsCount}
-          </p>
-        )}
-      </div>
+      <PageHeader
+        title="Dashboard"
+        description="Review KPI embeds, then ask the agent for a cited root-cause report. Citations open the source document beside the chat."
+        meta={
+          metricsCount !== null
+            ? `Semantic metrics available: ${metricsCount}`
+            : undefined
+        }
+      />
 
       <section className="space-y-3">
-        <h2 className="text-sm font-medium text-ink">Embedded analytics</h2>
+        <SectionLabel>Embedded analytics</SectionLabel>
         {embedError && (
           <p className="text-xs text-status-failed" role="alert">
             {embedError}
@@ -67,10 +66,7 @@ export default function DashboardPage() {
         />
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-medium text-ink">Agent research</h2>
-        <AskQuestionForm />
-      </section>
+      <ResearchWorkspace />
     </div>
   );
 }

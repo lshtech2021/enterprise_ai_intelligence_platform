@@ -53,7 +53,7 @@ export function DocumentUploader({ onUploaded }: Props) {
             id="doc-file"
             ref={inputRef}
             type="file"
-            accept=".pdf,.doc,.docx,.xlsx,.xls,.pptx,.txt,.md,.png,.jpg,.jpeg"
+            accept=".pdf,.doc,.docx,.html,.htm,.xlsx,.xls,.pptx,.txt,.md,.png,.jpg,.jpeg"
             className="block w-full text-sm text-ink-muted file:mr-3 file:rounded file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-accent-hover"
           />
         </div>

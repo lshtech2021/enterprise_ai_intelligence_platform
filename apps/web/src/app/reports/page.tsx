@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ResearchReport } from "@/lib/api";
+import { PageHeader } from "@/components/PageHeader";
 import { ResearchReportView } from "@/components/ResearchReportView";
 
 const REPORTS_KEY = "eaip.saved_reports";
@@ -19,20 +21,20 @@ export default function ReportsPage() {
   }, []);
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="font-serif text-2xl text-ink">Reports</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Recent research reports from the Dashboard agent (stored locally for
-          this browser).
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Reports"
+        description="Recent research reports from the Dashboard agent (stored locally in this browser)."
+      />
 
       {reports.length === 0 ? (
-        <div className="rounded border border-dashed border-border bg-surface-muted px-6 py-12 text-center">
+        <div className="rounded-lg border border-dashed border-border bg-surface-raised/60 px-6 py-14 text-center">
           <p className="text-sm text-ink-muted">
-            No saved reports yet. Run a question from the Dashboard to generate
-            one.
+            No saved reports yet.{" "}
+            <Link href="/dashboard" className="text-accent hover:underline">
+              Ask a question on the Dashboard
+            </Link>{" "}
+            to generate one.
           </p>
         </div>
       ) : (

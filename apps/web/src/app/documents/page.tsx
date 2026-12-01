@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CitationPanel } from "@/components/CitationPanel";
 import { DocumentUploader } from "@/components/DocumentUploader";
 import { DocumentsTable } from "@/components/DocumentsTable";
+import { PageHeader } from "@/components/PageHeader";
+import { SectionLabel } from "@/components/SectionLabel";
 import { useAuth } from "@/components/DevAuthProvider";
 import type { CitationExcerpt, DocumentRecord } from "@/lib/api";
 
@@ -136,13 +138,10 @@ function DocumentsPageInner() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-2xl text-ink">Documents</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Upload operational files and track ingestion status for the current
-          workspace.
-        </p>
-      </div>
+      <PageHeader
+        title="Documents"
+        description="Upload operational files and track ingestion status for the current workspace. Research citations primarily open beside chat on the Dashboard."
+      />
 
       {showCitation && (
         <CitationPanel
@@ -158,16 +157,19 @@ function DocumentsPageInner() {
       )}
 
       <DocumentUploader onUploaded={load} />
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-medium text-ink">Ingestion status</h2>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="text-sm text-accent hover:underline"
-        >
-          Refresh
-        </button>
-      </div>
+      <SectionLabel
+        aside={
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="text-sm text-accent hover:underline"
+          >
+            Refresh
+          </button>
+        }
+      >
+        Ingestion status
+      </SectionLabel>
       <DocumentsTable
         documents={documents}
         loading={loading}

@@ -54,6 +54,13 @@ class S3Storage:
         body = response["Body"].read()
         return bytes(body)
 
+    def get_object(self, key: str) -> tuple[bytes, str | None]:
+        """Return object bytes and ContentType (if present)."""
+        response = self.client.get_object(Bucket=self.bucket, Key=key)
+        body = bytes(response["Body"].read())
+        content_type = response.get("ContentType")
+        return body, content_type if isinstance(content_type, str) else None
+
     @staticmethod
     def key_from_uri(s3_uri: str) -> str:
         without_scheme = s3_uri.removeprefix("s3://")
@@ -61,3 +68,9 @@ class S3Storage:
         if len(parts) != 2:
             raise ValueError(f"Invalid s3 uri: {s3_uri}")
         return parts[1]
+
+    @staticmethod
+    def filename_from_uri(s3_uri: str) -> str:
+        key = S3Storage.key_from_uri(s3_uri)
+        name = key.rsplit("/", 1)[-1]
+        return name or "document"

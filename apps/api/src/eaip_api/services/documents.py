@@ -139,6 +139,27 @@ class DocumentService:
         )
         return chunks
 
+    async def get_document_content(
+        self,
+        ctx: TenantContext,
+        document_id: UUID,
+    ) -> dict[str, Any] | None:
+        """Load original file bytes for authenticated inline preview/download."""
+        doc = await self.get_document(ctx, document_id)
+        if doc is None:
+            return None
+        key = S3Storage.key_from_uri(doc.s3_uri)
+        data, stored_type = self.storage.get_object(key)
+        content_type = doc.mime_type or stored_type or "application/octet-stream"
+        filename = S3Storage.filename_from_uri(doc.s3_uri)
+        return {
+            "document_id": doc.id,
+            "title": doc.title,
+            "filename": filename,
+            "mime_type": content_type,
+            "data": data,
+        }
+
     async def get_citation_excerpt(
         self,
         ctx: TenantContext,
