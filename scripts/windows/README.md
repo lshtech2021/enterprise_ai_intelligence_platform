@@ -346,6 +346,59 @@ scripts\windows\generate-secrets.bat -SyncConfigs -Yes
 - 主机开发用的根 `.env` 不会被修改；如使用 `dev-api.bat` 连接轮换后的栈，
   需要同步其中的 URL/密码。
 
+## 真实 Keycloak 验证
+
+当前 Web 前端只有 DevAuth Header 登录，没有 Keycloak OIDC 登录页。因此真实 Keycloak
+目前用于 **API 级别验证**；要让浏览器 UI 使用 Keycloak，需要另做 PKCE/OIDC 登录接入。
+
+realm `eaip` 已配置：
+
+- `eaip-web` 客户端包含 `tenant_id` / `workspace_id` mapper 和 `eaip-api` audience mapper
+- 用户 `analyst` 具备 `tenant_id`、`workspace_id` 属性及 `analysts` realm role
+- `tenant_id` 指向 Operations workspace，可直接访问已 seed 的本地数据
+
+这些配置也已写入 `deploy/docker/keycloak/eaip-realm.json`，新导入的 realm 会带上；
+已存在的 realm 不会因修改文件自动重新导入，需要 Admin API 更新或重建 realm（当前运行中的
+realm 已应用）。
+
+1. 用关闭 header auth 的方式启动主机 API（环境变量优先于 `.env`）：
+
+```bat
+set EAIP_AUTH_DISABLED=0
+scripts\windows\dev-api.bat
+```
+
+2. 获取 token（demo 用户 `analyst` / `analyst`）：
+
+```bat
+curl.exe -s -X POST http://localhost:8080/realms/eaip/protocol/openid-connect/token ^
+  -H "Content-Type: application/x-www-form-urlencoded" ^
+  -d "grant_type=password" -d "client_id=eaip-web" ^
+  -d "username=analyst" -d "password=analyst" -d "scope=openid"
+```
+
+3. 用返回的 `access_token` 调用 API：
+
+```bat
+curl.exe -H "Authorization: Bearer <access_token>" http://localhost:8000/api/v1/documents
+```
+
+JWT 必须满足：
+
+- `iss = http://localhost:8080/realms/eaip`
+- `aud` 包含 `eaip-api`
+- 存在 `tenant_id` 和 `workspace_id` claim
+- `workspace_id` claim 存在时优先于 `X-Workspace-Id` 请求头
+
+注意：
+
+- 容器 API 的 Compose 使用 `KEYCLOAK_ISSUER=http://keycloak:8080/realms/eaip`，而从
+  `localhost` 获取的 token `iss` 是 localhost，容器 API 会拒绝；真实 Keycloak 目前适合
+  主机 `dev-api`。若要让容器 API 验证，需要统一 Keycloak 的外部主机名/内部解析。
+- 真实 Keycloak 与 `EAIP_AUTH_DISABLED=1` 不能同时用于同一个 API 进程：
+  auth disabled 时 API 只接受 X-Tenant/X-Workspace 头，不接受 Bearer。
+- 示例密码仅用于本地；共享环境必须更换。
+
 ## 常见问题
 
 **Docker daemon 未运行**
