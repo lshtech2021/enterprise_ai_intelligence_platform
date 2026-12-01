@@ -34,6 +34,16 @@ export type Citation = {
   chunk_id?: string;
 };
 
+export type CitationExcerpt = {
+  document_id: string;
+  document_title: string;
+  page_number: number | null;
+  chunk_id?: string | null;
+  section_path?: string | null;
+  content: string;
+  page_content?: string | null;
+};
+
 export type ReportSection = {
   heading: string;
   body: string;
@@ -145,6 +155,26 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       if (!res.ok) throw await parseError(res);
       const data = await res.json();
       return Array.isArray(data) ? data : (data.items ?? data.documents ?? []);
+    },
+
+    async getDocumentExcerpt(
+      documentId: string,
+      optsQuery: { page?: number | null; chunkId?: string | null } = {},
+    ): Promise<CitationExcerpt> {
+      const params = new URLSearchParams();
+      if (optsQuery.page != null) params.set("page", String(optsQuery.page));
+      if (optsQuery.chunkId) params.set("chunk_id", optsQuery.chunkId);
+      const qs = params.toString();
+      const res = await fetch(
+        `${base}/api/v1/documents/${encodeURIComponent(documentId)}/excerpt${qs ? `?${qs}` : ""}`,
+        {
+          method: "GET",
+          headers: buildHeaders(opts),
+          cache: "no-store",
+        },
+      );
+      if (!res.ok) throw await parseError(res);
+      return res.json();
     },
 
     async uploadDocument(file: File, title?: string): Promise<DocumentRecord> {

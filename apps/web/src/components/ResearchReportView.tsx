@@ -63,11 +63,22 @@ export function ResearchReportView({ report }: Props) {
           <ul className="space-y-2">
             {citations.map((c, i) => {
               const page = c.page_number ?? 1;
-              const href = `/documents?doc=${encodeURIComponent(c.document_id)}&page=${page}`;
+              const snippet = c.snippet ?? c.quote;
+              const params = new URLSearchParams({
+                doc: String(c.document_id),
+                page: String(page),
+              });
+              if (c.chunk_id) params.set("chunk", String(c.chunk_id));
+              if (snippet) {
+                params.set(
+                  "quote",
+                  snippet.length > 500 ? `${snippet.slice(0, 500)}…` : snippet,
+                );
+              }
+              const href = `/documents?${params.toString()}`;
               const label =
                 c.document_title ??
                 `Document ${String(c.document_id).slice(0, 8)}…`;
-              const snippet = c.snippet ?? c.quote;
               return (
                 <li
                   key={`${c.document_id}-${page}-${c.chunk_id ?? "no-chunk"}-${i}`}

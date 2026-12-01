@@ -22,9 +22,15 @@ type Props = {
   documents: DocumentRecord[];
   loading?: boolean;
   error?: string | null;
+  selectedDocumentId?: string | null;
 };
 
-export function DocumentsTable({ documents, loading, error }: Props) {
+export function DocumentsTable({
+  documents,
+  loading,
+  error,
+  selectedDocumentId,
+}: Props) {
   if (loading) {
     return (
       <p className="text-sm text-ink-muted py-8 text-center">
@@ -70,10 +76,24 @@ export function DocumentsTable({ documents, loading, error }: Props) {
             const badge =
               STATUS_CLASS[statusKey] ??
               "bg-slate-50 text-ink-muted ring-slate-200";
+            const selected = selectedDocumentId === doc.id;
             return (
-              <tr key={doc.id} className="hover:bg-surface-muted/60">
+              <tr
+                key={doc.id}
+                id={selected ? `document-row-${doc.id}` : undefined}
+                className={
+                  selected
+                    ? "bg-accent-muted/50 ring-1 ring-inset ring-accent/30"
+                    : "hover:bg-surface-muted/60"
+                }
+              >
                 <td className="px-4 py-2.5 text-ink font-medium">
                   {doc.title}
+                  {selected && (
+                    <span className="ml-2 text-xs font-normal text-accent">
+                      cited
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-2.5 text-ink-muted">{doc.mime_type}</td>
                 <td className="px-4 py-2.5">

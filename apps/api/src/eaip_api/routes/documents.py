@@ -103,6 +103,16 @@ async def list_documents(
     return [_document_out(d) for d in docs]
 
 
+class CitationExcerptOut(BaseModel):
+    document_id: UUID
+    document_title: str
+    page_number: int | None = None
+    chunk_id: UUID | None = None
+    section_path: str | None = None
+    content: str
+    page_content: str | None = None
+
+
 @router.get("/api/v1/documents/{document_id}", response_model=DocumentOut)
 async def get_document(
     document_id: UUID,
@@ -113,6 +123,28 @@ async def get_document(
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     return _document_out(doc)
+
+
+@router.get(
+    "/api/v1/documents/{document_id}/excerpt",
+    response_model=CitationExcerptOut,
+)
+async def get_document_excerpt(
+    document_id: UUID,
+    page: int | None = None,
+    chunk_id: UUID | None = None,
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> CitationExcerptOut:
+    excerpt = await service.get_citation_excerpt(
+        ctx,
+        document_id,
+        page=page,
+        chunk_id=chunk_id,
+    )
+    if excerpt is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    return CitationExcerptOut(**excerpt)
 
 
 @router.delete("/api/v1/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

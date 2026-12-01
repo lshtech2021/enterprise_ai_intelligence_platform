@@ -1,16 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { CitationPanel } from "@/components/CitationPanel";
 import { DocumentUploader } from "@/components/DocumentUploader";
 import { DocumentsTable } from "@/components/DocumentsTable";
 import { useAuth } from "@/components/DevAuthProvider";
-import type { DocumentRecord } from "@/lib/api";
+import type { CitationExcerpt, DocumentRecord } from "@/lib/api";
 
-export default function DocumentsPage() {
+function DocumentsPageInner() {
   const { api, identity } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const selectedDocId = searchParams.get("doc");
+  const selectedPage = searchParams.get("page");
+  const selectedChunkId = searchParams.get("chunk");
+  const fallbackQuote = searchParams.get("quote");
+
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [excerpt, setExcerpt] = useState<CitationExcerpt | null>(null);
+  const [excerptLoading, setExcerptLoading] = useState(false);
+  const [excerptError, setExcerptError] = useState<string | null>(null);
+
+  const pageNumber = useMemo(() => {
+    if (!selectedPage) return null;
+    const n = Number(selectedPage);
+    return Number.isFinite(n) ? n : null;
+  }, [selectedPage]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,6 +54,86 @@ export default function DocumentsPage() {
     void load();
   }, [load, identity.workspaceId]);
 
+  useEffect(() => {
+    if (!selectedDocId) {
+      setExcerpt(null);
+      setExcerptError(null);
+      setExcerptLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setExcerptLoading(true);
+    setExcerptError(null);
+
+    (async () => {
+      try {
+        const data = await api.getDocumentExcerpt(selectedDocId, {
+          page: pageNumber,
+          chunkId: selectedChunkId,
+        });
+        if (cancelled) return;
+        if (!data.content && fallbackQuote) {
+          setExcerpt({ ...data, content: fallbackQuote });
+        } else {
+          setExcerpt(data);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (fallbackQuote) {
+          const match = documents.find((d) => d.id === selectedDocId);
+          setExcerpt({
+            document_id: selectedDocId,
+            document_title: match?.title ?? "Document",
+            page_number: pageNumber,
+            chunk_id: selectedChunkId,
+            content: fallbackQuote,
+            page_content: null,
+          });
+          setExcerptError(null);
+        } else {
+          setExcerpt(null);
+          setExcerptError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load citation excerpt",
+          );
+        }
+      } finally {
+        if (!cancelled) setExcerptLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    api,
+    selectedDocId,
+    pageNumber,
+    selectedChunkId,
+    fallbackQuote,
+    documents,
+  ]);
+
+  useEffect(() => {
+    if (!selectedDocId) return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById("citation-panel")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [selectedDocId, excerpt, excerptLoading]);
+
+  function clearCitation() {
+    router.replace("/documents");
+  }
+
+  const showCitation =
+    Boolean(selectedDocId) &&
+    (excerptLoading || excerptError || excerpt || fallbackQuote);
+
   return (
     <div className="space-y-6">
       <div>
@@ -43,6 +143,20 @@ export default function DocumentsPage() {
           workspace.
         </p>
       </div>
+
+      {showCitation && (
+        <CitationPanel
+          documentTitle={excerpt?.document_title}
+          pageNumber={excerpt?.page_number ?? pageNumber}
+          sectionPath={excerpt?.section_path}
+          content={excerpt?.content || fallbackQuote || ""}
+          pageContent={excerpt?.page_content}
+          loading={excerptLoading}
+          error={excerptError}
+          onClear={clearCitation}
+        />
+      )}
+
       <DocumentUploader onUploaded={load} />
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium text-ink">Ingestion status</h2>
@@ -54,7 +168,26 @@ export default function DocumentsPage() {
           Refresh
         </button>
       </div>
-      <DocumentsTable documents={documents} loading={loading} error={error} />
+      <DocumentsTable
+        documents={documents}
+        loading={loading}
+        error={error}
+        selectedDocumentId={selectedDocId}
+      />
     </div>
+  );
+}
+
+export default function DocumentsPage() {
+  return (
+    <Suspense
+      fallback={
+        <p className="text-sm text-ink-muted py-8 text-center">
+          Loading documents…
+        </p>
+      }
+    >
+      <DocumentsPageInner />
+    </Suspense>
   );
 }

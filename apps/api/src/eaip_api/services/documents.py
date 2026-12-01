@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from eaip_api.db.models import Document
+from eaip_api.db.models import Document, DocumentChunk, DocumentPage
 from eaip_api.providers.docling_pgvector import DoclingPgVectorProvider
 from eaip_api.services.audit import write_audit
 from eaip_api.settings import Settings, get_settings
@@ -138,3 +138,83 @@ class DocumentService:
             details={"query": query, "top_k": top_k, "hits": len(chunks)},
         )
         return chunks
+
+    async def get_citation_excerpt(
+        self,
+        ctx: TenantContext,
+        document_id: UUID,
+        *,
+        page: int | None = None,
+        chunk_id: UUID | None = None,
+    ) -> dict[str, Any] | None:
+        """Return the cited chunk/page text for deep-linking from research reports."""
+        doc = await self.get_document(ctx, document_id)
+        if doc is None:
+            return None
+
+        chunk: DocumentChunk | None = None
+        if chunk_id is not None:
+            result = await self.session.execute(
+                select(DocumentChunk).where(
+                    DocumentChunk.document_id == document_id,
+                    DocumentChunk.tenant_id == ctx.tenant_id,
+                    DocumentChunk.chunk_id == chunk_id,
+                )
+            )
+            chunk = result.scalar_one_or_none()
+            if chunk is None:
+                # Older rows may store the primary key in the link.
+                chunk = await self.session.get(DocumentChunk, chunk_id)
+                if chunk is not None and (
+                    chunk.document_id != document_id or chunk.tenant_id != ctx.tenant_id
+                ):
+                    chunk = None
+
+        if chunk is None and page is not None:
+            result = await self.session.execute(
+                select(DocumentChunk)
+                .where(
+                    DocumentChunk.document_id == document_id,
+                    DocumentChunk.tenant_id == ctx.tenant_id,
+                    DocumentChunk.page_number == page,
+                )
+                .order_by(DocumentChunk.id)
+                .limit(1)
+            )
+            chunk = result.scalar_one_or_none()
+
+        page_content: str | None = None
+        page_number = page if page is not None else (chunk.page_number if chunk else None)
+        if page_number is not None:
+            page_result = await self.session.execute(
+                select(DocumentPage).where(
+                    DocumentPage.document_id == document_id,
+                    DocumentPage.tenant_id == ctx.tenant_id,
+                    DocumentPage.page_number == page_number,
+                )
+            )
+            page_row = page_result.scalar_one_or_none()
+            if page_row is not None and page_row.content_md:
+                page_content = page_row.content_md
+
+        content = (chunk.content if chunk and chunk.content else None) or page_content
+        if not content:
+            return {
+                "document_id": doc.id,
+                "document_title": doc.title,
+                "page_number": page_number,
+                "chunk_id": chunk.chunk_id if chunk else None,
+                "section_path": chunk.section_path if chunk else None,
+                "content": "",
+                "page_content": page_content,
+            }
+
+        return {
+            "document_id": doc.id,
+            "document_title": doc.title,
+            "page_number": page_number,
+            "chunk_id": chunk.chunk_id if chunk else None,
+            "section_path": chunk.section_path if chunk else None,
+            "content": content,
+            "page_content": page_content,
+        }
