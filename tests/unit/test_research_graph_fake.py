@@ -124,3 +124,44 @@ async def test_citation_verification_drops_hallucinated_ids(
     ids = {c["chunk_id"] for c in report["citations"]}
     assert str(real_chunk) in ids
     assert str(fake_chunk) not in ids
+
+
+@pytest.mark.asyncio
+async def test_citation_verification_deduplicates_repeated_chunks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EAIP_FAKE_LLM", "1")
+    doc_id = uuid4()
+    chunk_id = uuid4()
+    chunks = [
+        CitationChunk(
+            document_id=doc_id,
+            chunk_id=chunk_id,
+            document_title="10-K",
+            page_number=None,
+            section_path=None,
+            content="Total net sales were $478,834 million.",
+            score=0.95,
+        )
+    ]
+    graph = ResearchReportGraph(
+        knowledge=FakeKnowledge(chunks),
+        analytics=None,
+        fake_llm=True,
+    )
+
+    original_synthesize = graph.synthesize
+
+    async def synthesize_with_duplicate(state):
+        out = await original_synthesize(state)
+        draft = dict(out["draft_report"])
+        citations = list(draft.get("citations") or [])
+        draft["citations"] = citations + citations
+        return {"draft_report": draft, "citations": draft["citations"]}
+
+    graph.synthesize = synthesize_with_duplicate  # type: ignore[method-assign]
+    graph._graph = graph._build()
+
+    report = await graph.ainvoke(_ctx(), "What were total net sales?")
+    assert len(report["citations"]) == 1
+    assert report["citations"][0]["chunk_id"] == str(chunk_id)

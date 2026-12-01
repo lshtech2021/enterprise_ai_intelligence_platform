@@ -195,9 +195,11 @@ class ResearchReportGraph:
         draft = dict(state.get("draft_report") or {})
         raw_citations = list(draft.get("citations") or state.get("citations") or [])
         verified: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
         for cit in raw_citations:
             cid = str(cit.get("chunk_id") or "")
-            if cid and cid in valid_ids:
+            if cid and cid in valid_ids and cid not in seen_ids:
+                seen_ids.add(cid)
                 # Prefer canonical fields from retrieved chunk when available.
                 match = next((c for c in retrieved if str(c["chunk_id"]) == cid), None)
                 if match is not None:
@@ -259,7 +261,7 @@ class ResearchReportGraph:
                 "Return a JSON object with keys title, summary, sections "
                 "(list of {heading, body}), and citations "
                 "(list of {document_id, chunk_id, page_number, quote, document_title}). "
-                "Only cite chunk_ids present in evidence."
+                "Only cite chunk_ids present in evidence, and use each chunk_id at most once."
             ),
         }
         content = await chat_completion(

@@ -7,6 +7,19 @@ type Props = {
 };
 
 export function ResearchReportView({ report }: Props) {
+  const seenCitations = new Set<string>();
+  const citations = (report.citations ?? []).filter((citation, index) => {
+    // Older reports may repeat the same chunk; render each source once.
+    const identity = citation.chunk_id
+      ? `${citation.document_id}:${citation.chunk_id}`
+      : `${citation.document_id}:${citation.page_number ?? "?"}:${index}`;
+    if (seenCitations.has(identity)) {
+      return false;
+    }
+    seenCitations.add(identity);
+    return true;
+  });
+
   return (
     <article className="rounded border border-border bg-surface-raised p-5 space-y-4">
       <header>
@@ -27,8 +40,8 @@ export function ResearchReportView({ report }: Props) {
 
       {report.sections && report.sections.length > 0 ? (
         <div className="space-y-4">
-          {report.sections.map((section) => (
-            <section key={section.heading}>
+          {report.sections.map((section, index) => (
+            <section key={`${section.heading}-${index}`}>
               <h4 className="text-sm font-medium text-ink mb-1">
                 {section.heading}
               </h4>
@@ -44,11 +57,11 @@ export function ResearchReportView({ report }: Props) {
         </div>
       )}
 
-      {report.citations?.length > 0 && (
+      {citations.length > 0 && (
         <section>
           <h4 className="text-sm font-medium text-ink mb-2">Citations</h4>
           <ul className="space-y-2">
-            {report.citations.map((c, i) => {
+            {citations.map((c, i) => {
               const page = c.page_number ?? 1;
               const href = `/documents?doc=${encodeURIComponent(c.document_id)}&page=${page}`;
               const label =
@@ -57,7 +70,7 @@ export function ResearchReportView({ report }: Props) {
               const snippet = c.snippet ?? c.quote;
               return (
                 <li
-                  key={`${c.document_id}-${page}-${c.chunk_id ?? i}`}
+                  key={`${c.document_id}-${page}-${c.chunk_id ?? "no-chunk"}-${i}`}
                   className="text-sm"
                 >
                   <a
