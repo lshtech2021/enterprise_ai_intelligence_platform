@@ -32,6 +32,8 @@ export EAIP_FAKE_SUPERSET=1
 # export LLM_API_KEY=sk-...
 # export LLM_MODEL=gpt-4o-mini
 # export EMBEDDING_MODEL=text-embedding-3-small
+# export EMBEDDING_DIM=1536        # must match document_chunks.embedding
+# export EMBEDDING_BATCH_SIZE=10   # Alibaba text-embedding-v4 caps at 10
 # (blank EMBEDDING_API_BASE / EMBEDDING_API_KEY inherit from LLM_*)
 
 uvicorn eaip_api.main:app --reload --port 8000

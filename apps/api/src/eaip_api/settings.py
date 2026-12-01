@@ -77,6 +77,20 @@ class Settings(BaseSettings):
         default=1536,
         validation_alias=AliasChoices("EMBEDDING_DIM", "embedding_dim"),
     )
+    # Most hosted APIs cap the number of inputs per embedding request
+    # (Alibaba Model Studio text-embedding-v4: 10). Keep the default safe for
+    # those providers and raise it for endpoints that accept larger batches.
+    embedding_batch_size: int = Field(
+        default=10,
+        validation_alias=AliasChoices("EMBEDDING_BATCH_SIZE", "embedding_batch_size"),
+    )
+    # OpenAI-compatible APIs that support Matryoshka embeddings (OpenAI
+    # text-embedding-3-*, Alibaba text-embedding-v3/v4, …) use this to force
+    # the vector width to match the pgvector column.
+    embedding_send_dimensions: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("EMBEDDING_SEND_DIMENSIONS", "embedding_send_dimensions"),
+    )
 
     # Identity
     keycloak_issuer: str = "http://localhost:8080/realms/eaip"
@@ -109,6 +123,13 @@ class Settings(BaseSettings):
     def _embedding_dim_positive(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("embedding_dim must be positive")
+        return value
+
+    @field_validator("embedding_batch_size")
+    @classmethod
+    def _embedding_batch_size_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("embedding_batch_size must be positive")
         return value
 
     @property
