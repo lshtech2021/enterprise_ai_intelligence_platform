@@ -39,37 +39,41 @@ export function DocumentUploader({ onUploaded }: Props) {
   return (
     <form
       onSubmit={onSubmit}
-      className="flex flex-col sm:flex-row sm:items-end gap-3 rounded border border-border bg-surface-raised p-4"
+      className="space-y-3 rounded border border-border bg-surface-raised p-4"
     >
-      <div className="flex-1">
-        <label
-          htmlFor="doc-file"
-          className="block text-sm font-medium text-ink mb-1.5"
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1">
+          <label
+            htmlFor="doc-file"
+            className="mb-1.5 block text-sm font-medium text-ink"
+          >
+            Upload document
+          </label>
+          <input
+            id="doc-file"
+            ref={inputRef}
+            type="file"
+            accept=".pdf,.doc,.docx,.xlsx,.xls,.pptx,.txt,.md,.png,.jpg,.jpeg"
+            className="block w-full text-sm text-ink-muted file:mr-3 file:rounded file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-accent-hover"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={busy}
+          className="shrink-0 rounded bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
         >
-          Upload document
-        </label>
-        <input
-          id="doc-file"
-          ref={inputRef}
-          type="file"
-          accept=".pdf,.doc,.docx,.xlsx,.xls,.pptx,.txt,.md,.png,.jpg,.jpeg"
-          className="block w-full text-sm text-ink-muted file:mr-3 file:rounded file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-accent-hover"
-        />
+          {busy ? "Uploading…" : "Upload"}
+        </button>
       </div>
-      <button
-        type="submit"
-        disabled={busy}
-        className="rounded bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
-      >
-        {busy ? "Uploading…" : "Upload"}
-      </button>
       {error && (
-        <p className="sm:basis-full text-sm text-status-failed" role="alert">
+        <p className="text-sm text-status-failed" role="alert">
           {error}
         </p>
       )}
       {message && !error && (
-        <p className="sm:basis-full text-sm text-status-ready">{message}</p>
+        <p className="text-sm text-status-ready" role="status">
+          {message}
+        </p>
       )}
     </form>
   );
