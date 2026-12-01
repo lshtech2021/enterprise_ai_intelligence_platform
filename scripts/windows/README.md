@@ -90,6 +90,8 @@ scripts\windows\stop.bat --wipe
 ```bat
 rem 启动依赖并执行迁移
 scripts\windows\dev-infra.bat
+rem 首次或换数据卷后：创建 DevAuth 使用的 tenant/workspace
+scripts\windows\seed-dev.bat
 rem 另开终端运行 API
 scripts\windows\dev-api.bat
 rem 另开终端运行 Web
@@ -159,6 +161,7 @@ SeaweedFS 8333、docling 5001；
 |---|---|
 | `setup.bat` | 一次性准备 Python/Node 依赖与环境文件 |
 | `generate-secrets.bat` | 批量生成 `deploy\docker\.env` 密钥，可选同步初始化配置 |
+| `seed-dev.bat` | 创建 DevAuth 使用的本地 tenant/workspace（首次上传前需要） |
 | `dev-shell.bat` | 打开已激活 `.venv` 的交互式 cmd |
 | `dev-infra.bat` | 启动带 localhost 端口映射的 Compose 依赖，并迁移 |
 | `dev-api.bat` | 主机运行 FastAPI（`uvicorn --reload`） |
@@ -298,6 +301,11 @@ scripts\windows\test.bat --all
 
 这些文件均被 git 忽略。`setup.bat` 只在缺失时创建，不会覆盖已有文件。
 
+`LLM_API_KEY`、`EMBEDDING_API_KEY` 等也可以只通过进程环境变量提供：
+pydantic-settings 中环境变量优先于 `.env`。完整 Docker 部署时，Compose 也会用宿主
+环境变量进行 `${...}` 插值，因此同样不必把 Key 写进 `.env`。修改 Key 后需要重启 API
+（或重建容器）才会生效。
+
 `deploy\docker\.env.example` 默认启用 `EAIP_AUTH_DISABLED=1` 以及
 `EAIP_FAKE_LLM` / `EAIP_FAKE_EMBEDDINGS` / `EAIP_FAKE_SUPERSET`，使本地全栈部署无需
 Keycloak 登录、OpenAI Key 或已初始化的 Superset 即可跑通演示切片。接入真实服务时，
@@ -361,6 +369,16 @@ EAIP_DEV_VALKEY_PORT=16379
 **API 启动但请求报数据库错误**
 本地 API 默认读取根 `.env` 的 `DATABASE_URL`。确认 `dev-infra.bat`/spike 已启动，
 且 5432 上的 PostgreSQL 是 EAIP 初始化过的实例（`eaip_core` 与 `eaip_app` 角色存在）。
+
+**上传报 `documents_workspace_id_fkey`**
+数据库缺少 Web DevAuth 使用的 tenant/workspace 记录。执行：
+
+```bat
+scripts\windows\seed-dev.bat
+```
+
+`dev-infra.bat` 在启动后也会自动尝试 seed。Web 使用的固定 ID 见
+`apps/web/src/lib/auth.ts`；如果修改了这些 ID，请同步 `seed-dev.bat`。
 
 **Web 使用非 3000 端口时浏览器请求失败**
 API 的 CORS 允许列表目前固定为 `http://localhost:3000`。修改

@@ -99,6 +99,10 @@ if "%DO_MIGRATE%"=="1" (
   echo [SKIP] Database migrations (--no-migrate)
 )
 
+echo [INFO] Ensuring local DevAuth tenant/workspaces ...
+call "%SCRIPTS_DIR%seed-dev.bat"
+if errorlevel 1 echo [WARN] Dev seed failed. Run migrate.bat, then seed-dev.bat.
+
 echo.
 echo [DONE] Local dev infrastructure is available:
 echo   PostgreSQL   127.0.0.1:5432
