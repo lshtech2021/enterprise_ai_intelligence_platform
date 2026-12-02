@@ -16,3 +16,5 @@ venv/
 htmlcov/
 backups/
 .DS_Store
+
+.worktrees/
