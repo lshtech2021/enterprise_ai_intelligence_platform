@@ -35,6 +35,11 @@ class Settings(BaseSettings):
 
     # Cache / queue (Valkey — Redis protocol)
     valkey_url: str = "redis://localhost:6379/0"
+    # When true, document upload returns pending and ingests in a background task.
+    async_ingest: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("EAIP_ASYNC_INGEST", "async_ingest"),
+    )
 
     # Object storage (SeaweedFS S3)
     s3_endpoint: str = "http://localhost:8333"

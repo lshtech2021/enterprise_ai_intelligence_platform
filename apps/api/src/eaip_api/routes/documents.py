@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +16,7 @@ from eaip_api.services.documents import DocumentService
 from eaip_api.settings import Settings, get_settings
 from eaip_api.storage.s3 import S3Storage
 from eaip_domain.context import TenantContext
+from eaip_integration.knowledge import DocumentIngestRequest
 
 router = APIRouter()
 
@@ -79,9 +80,11 @@ def _document_out(doc: Any) -> DocumentOut:
 
 @router.post("/api/v1/documents/upload", response_model=UploadResponse)
 async def upload_document(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     ctx: TenantContext = Depends(get_tenant_context),
     service: DocumentService = Depends(get_document_service),
+    settings: Settings = Depends(get_settings),
 ) -> UploadResponse:
     content = await file.read()
     mime_type = file.content_type or "application/octet-stream"
@@ -91,8 +94,48 @@ async def upload_document(
         filename=filename,
         content=content,
         mime_type=mime_type,
+        metadata={"filename": filename},
     )
+    if settings.async_ingest:
+        req = DocumentIngestRequest(
+            document_id=doc.id,
+            version=doc.version,
+            s3_uri=doc.s3_uri,
+            mime_type=doc.mime_type,
+            acl_principals=list(doc.acl_principals or ctx.principals),
+            metadata={"filename": filename},
+        )
+        background_tasks.add_task(
+            service.process_ingest_job,
+            ctx,
+            document_id=doc.id,
+            job_id=job_id,
+            req=req,
+        )
     return UploadResponse(document=_document_out(doc), job_id=job_id)
+
+
+class IngestJobOut(BaseModel):
+    job_id: str
+    status: str
+    document_id: str | None = None
+    error: str | None = None
+
+
+@router.get("/api/v1/documents/jobs/{job_id}", response_model=IngestJobOut)
+async def get_ingest_job(
+    job_id: str,
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+) -> IngestJobOut:
+    _ = ctx
+    payload = service.get_ingest_job(job_id) or {"status": "unknown"}
+    return IngestJobOut(
+        job_id=job_id,
+        status=str(payload.get("status") or "unknown"),
+        document_id=payload.get("document_id"),
+        error=payload.get("error"),
+    )
 
 
 @router.get("/api/v1/documents", response_model=list[DocumentOut])
