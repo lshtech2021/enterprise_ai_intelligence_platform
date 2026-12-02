@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eaip_api.auth.oidc import get_tenant_context
-from eaip_api.db.session import get_db
+from eaip_api.db.session import apply_tenant_gucs, get_db
 from eaip_api.services.documents import DocumentService
 from eaip_api.settings import Settings, get_settings
 from eaip_api.storage.s3 import S3Storage
@@ -97,6 +97,11 @@ async def upload_document(
         metadata={"filename": filename},
     )
     if settings.async_ingest:
+        # BackgroundTasks run before the request-scoped session's post-yield
+        # commit. Persist the Document row first so ingest (new session /
+        # Temporal worker) can see it under RLS.
+        await service.session.commit()
+        await apply_tenant_gucs(service.session, ctx)
         req = DocumentIngestRequest(
             document_id=doc.id,
             version=doc.version,
