@@ -61,7 +61,7 @@ echo [INFO] Backup target: %DEST%
 echo [INFO] Compose stack: %STACK%
 echo.
 set "FAILED="
-for %%D in (eaip_core eaip_analytics keycloak litellm superset) do (
+for %%D in (eaip_core eaip_analytics keycloak litellm superset temporal temporal_visibility) do (
   echo [INFO] Dumping %%D ...
   %DC% exec -T postgres pg_dump -U "%PG_ROOT_USER%" -Fc -d %%D > "%DEST%\%%D.dump" 2>"%DEST%\%%D.err"
   if errorlevel 1 (
@@ -106,7 +106,7 @@ if "%WITH_OBJECTS%"=="1" (
   echo EAIP database backup
   echo Created: %STAMP%
   echo Compose stack: %STACK%
-  echo Databases: eaip_core eaip_analytics keycloak litellm superset
+  echo Databases: eaip_core eaip_analytics keycloak litellm superset temporal temporal_visibility
   echo Objects included: %WITH_OBJECTS%
   echo Restore with: scripts\windows\restore.bat "%DEST%"
 )
@@ -126,8 +126,8 @@ exit /b 0
 echo.
 echo Usage: backup.bat [--objects]
 echo.
-echo Dumps eaip_core, eaip_analytics, keycloak, litellm and superset with
-echo pg_dump -Fc plus global roles (globals.sql) into:
+echo Dumps eaip_core, eaip_analytics, keycloak, litellm, superset, temporal
+echo and temporal_visibility with pg_dump -Fc plus global roles (globals.sql) into:
 echo   backups\yyyyMMdd-HHmmss\
 echo.
 echo   --objects   Also archive the SeaweedFS /data directory.

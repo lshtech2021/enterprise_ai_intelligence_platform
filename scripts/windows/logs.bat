@@ -55,7 +55,8 @@ echo Usage: logs.bat [-f] [--spike] [service]
 echo.
 echo   -f, --follow   Stream new log lines until Ctrl+C.
 echo   --spike        Read logs from the spike stack.
-echo   service        Compose service name, e.g. eaip-api, postgres.
+echo   service        Compose service name, e.g. eaip-api, postgres,
+echo                  temporal, eaip-temporal-worker.
 echo.
 echo Tail length defaults to 200; override with: set EAIP_LOG_TAIL=500
 exit /b 0

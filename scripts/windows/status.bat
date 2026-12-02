@@ -44,12 +44,16 @@ call :probe "Web        " "http://localhost:%EAIP_WEB_PORT%/"
 call :probe "Keycloak   " "http://localhost:8080/realms/eaip/.well-known/openid-configuration"
 call :probe "Superset   " "http://localhost:8088/health"
 call :probe "Docling    " "http://localhost:5001/health"
+call :probe "Temporal UI" "http://localhost:8233/"
+call :probe "Edge       " "http://localhost:8085/"
 
 echo.
-echo Host-published ports (dev-infra / spike only):
+echo Host-published ports (dev-infra / spike; Temporal UI also on full stack):
 call :port_state "PostgreSQL" 5432
 call :port_state "Valkey    " %VALKEY_HOST_PORT%
 call :port_state "SeaweedFS " 8333
+call :port_state "Temporal  " 7233
+call :port_state "TemporalUI" 8233
 
 echo.
 echo Use healthcheck.bat for an exit-code based probe.

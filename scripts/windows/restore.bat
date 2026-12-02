@@ -79,7 +79,7 @@ set "RUNNING_FILE=%TEMP%\eaip_restore_running.txt"
 if /i "%STACK%"=="full" (
   %DC% ps --status running --services > "%RUNNING_FILE%" 2>nul
   echo [INFO] Stopping application services that use PostgreSQL ...
-  %DC% stop eaip-web eaip-api keycloak superset litellm >nul 2>nul
+  %DC% stop eaip-web eaip-api keycloak superset litellm eaip-temporal-worker temporal-ui temporal >nul 2>nul
 )
 
 if exist "%SRC%\globals.sql" (
@@ -89,7 +89,7 @@ if exist "%SRC%\globals.sql" (
 )
 
 set "FAILED="
-for %%D in (eaip_core eaip_analytics keycloak litellm superset) do (
+for %%D in (eaip_core eaip_analytics keycloak litellm superset temporal temporal_visibility) do (
   if exist "%SRC%\%%D.dump" (
     echo [INFO] Restoring %%D ...
     %DC% exec -T postgres pg_restore -U "%PG_ROOT_USER%" -d %%D --clean --if-exists --no-owner < "%SRC%\%%D.dump" > "%TEMP%\eaip_restore_%%D.log" 2>&1
@@ -138,7 +138,8 @@ echo.
 echo Usage: restore.bat ^<backup-directory^> [--yes]
 echo.
 echo Restores eaip_core.dump, eaip_analytics.dump, keycloak.dump,
-echo litellm.dump and superset.dump when present. Missing dumps are skipped.
+echo litellm.dump, superset.dump, temporal.dump and temporal_visibility.dump
+echo when present. Missing dumps are skipped.
 echo.
 echo   --yes     Skip the typed RESTORE confirmation.
 echo.

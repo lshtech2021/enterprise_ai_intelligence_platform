@@ -57,10 +57,12 @@ echo.
 echo Usage: restart.bat [--spike] [service]
 echo.
 echo   --spike    Operate on the spike stack instead of eaip-stack.
-echo   service    Compose service name, e.g. eaip-api, postgres, superset.
+echo   service    Compose service name, e.g. eaip-api, postgres, superset,
+echo              temporal, eaip-temporal-worker.
 echo.
 echo Examples:
 echo   restart.bat
 echo   restart.bat eaip-api
+echo   restart.bat eaip-temporal-worker
 echo   restart.bat --spike docling-serve
 exit /b 0

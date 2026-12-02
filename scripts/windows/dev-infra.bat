@@ -40,7 +40,7 @@ if not exist "%DEV_PORTS_COMPOSE%" (
   exit /b 1
 )
 
-set "SERVICES=postgres valkey seaweedfs keycloak litellm docling-serve docling-worker superset"
+set "SERVICES=postgres valkey seaweedfs keycloak litellm docling-serve docling-worker superset temporal temporal-ui eaip-temporal-worker"
 if "%MINIMAL%"=="1" set "SERVICES=postgres valkey seaweedfs docling-serve docling-worker"
 
 call "%EAIP_LIB%" any_full_containers
@@ -48,7 +48,7 @@ if not errorlevel 1 goto :ports_ok
 call "%EAIP_LIB%" any_spike_containers
 if not errorlevel 1 goto :ports_ok
 set "PORTS=5432 %VALKEY_HOST_PORT% 8333 5001"
-if not "%MINIMAL%"=="1" set "PORTS=5432 %VALKEY_HOST_PORT% 8333 5001 4000 8080 8088"
+if not "%MINIMAL%"=="1" set "PORTS=5432 %VALKEY_HOST_PORT% 8333 5001 4000 8080 8088 7233 8233"
 for %%P in (%PORTS%) do (
   call "%EAIP_LIB%" port_free %%P
   if errorlevel 1 (
@@ -112,7 +112,9 @@ echo   Docling      http://localhost:5001
 if not "%MINIMAL%"=="1" echo   Keycloak     http://localhost:8080
 if not "%MINIMAL%"=="1" echo   LiteLLM      http://localhost:4000
 if not "%MINIMAL%"=="1" echo   Superset     http://localhost:8088
-if "%MINIMAL%"=="1" echo   Keycloak / LiteLLM / Superset are not started in minimal mode.
+if not "%MINIMAL%"=="1" echo   Temporal     127.0.0.1:7233  ^(set TEMPORAL_HOST=localhost:7233 in root .env^)
+if not "%MINIMAL%"=="1" echo   Temporal UI  http://localhost:8233
+if "%MINIMAL%"=="1" echo   Keycloak / LiteLLM / Superset / Temporal are not started in minimal mode.
 echo.
 echo Docling may continue downloading models after startup; watch logs with:
 echo   scripts\windows\logs.bat docling-serve -f
@@ -135,7 +137,7 @@ echo.
 echo Usage: dev-infra.bat [options]
 echo.
 echo   --minimal      Start only postgres, valkey, seaweedfs, docling-serve,
-echo                  docling-worker. Skips Keycloak, LiteLLM and Superset.
+echo                  docling-worker. Skips Keycloak, LiteLLM, Superset and Temporal.
 echo   --no-migrate   Do not run Alembic migrations after startup.
 echo.
 echo The services are started from docker-compose.yml with

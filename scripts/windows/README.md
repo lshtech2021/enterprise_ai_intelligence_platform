@@ -54,7 +54,8 @@ scripts\windows\setup.bat --skip-env
 scripts\windows\deploy.bat
 ```
 
-`deploy.bat` 会启动 `eaip-stack` 全部服务并自动执行数据库迁移：
+`deploy.bat` 会启动 `eaip-stack` 全部服务（含 Temporal / Temporal UI /
+`eaip-temporal-worker`）并自动执行数据库迁移：
 
 | 服务 | 地址 |
 |---|---|
@@ -63,6 +64,10 @@ scripts\windows\deploy.bat
 | API 文档 | http://localhost:8000/docs |
 | Keycloak | http://localhost:8080 |
 | Superset | http://localhost:8088 |
+| Temporal UI | http://localhost:8233 |
+
+可选可观测性：在 `deploy\docker\.env` 设置 `LANGFUSE_PUBLIC_KEY` /
+`LANGFUSE_SECRET_KEY`（云端 Langfuse，无本地 Compose 服务）。
 
 常用参数：
 
@@ -122,6 +127,9 @@ scripts\windows\dev-all.bat --no-infra
 | LiteLLM | 4000 |
 | Keycloak | 8080 |
 | Superset | 8088 |
+| Temporal gRPC | 7233（`dev-ports` 发布；全栈默认可选） |
+| Temporal UI | 8233 |
+| Edge（Caddy 覆盖） | 8085 |
 
 > **端口冲突**：如果本机已有 PostgreSQL/Redis 等占用上述端口，
 > `dev-infra.bat` 会在启动前检测并中止，避免产生难以理解的 Compose 错误。
@@ -193,7 +201,8 @@ scripts\windows\healthcheck.bat
 `status.bat` 始终退出 0，适合人工查看。
 `healthcheck.bat` 判断当前实际存在的栈：
 
-- `eaip-stack` 存在时，API/Web/Keycloak/Superset 必须健康；
+- `eaip-stack` 存在时，API/Web/Keycloak/Superset 必须健康；若 Temporal
+  已启动，则 `eaip-temporal-worker` 与 Temporal UI 也必须健康；
 - 仅 `eaip-spike` 时，只检查 spike 相关服务；
 - 本地 API/Web 若在运行也会检查；
 - 未检测到任何 EAIP 服务时退出 1。
@@ -204,6 +213,7 @@ scripts\windows\healthcheck.bat
 scripts\windows\logs.bat
 scripts\windows\logs.bat -f
 scripts\windows\logs.bat eaip-api
+scripts\windows\logs.bat eaip-temporal-worker -f
 scripts\windows\logs.bat --spike docling-serve -f
 set "EAIP_LOG_TAIL=1000"
 scripts\windows\logs.bat
@@ -214,6 +224,7 @@ scripts\windows\logs.bat
 ```bat
 scripts\windows\restart.bat
 scripts\windows\restart.bat eaip-api
+scripts\windows\restart.bat eaip-temporal-worker
 scripts\windows\restart.bat --spike docling-serve
 ```
 
@@ -259,8 +270,8 @@ scripts\windows\restore.bat backups\20261130-153000 --yes
 
 备份内容：
 
-- `eaip_core`、`eaip_analytics`、`keycloak`、`litellm`、`superset` 的
-  `pg_dump -Fc` 文件；
+- `eaip_core`、`eaip_analytics`、`keycloak`、`litellm`、`superset`、
+  `temporal`、`temporal_visibility` 的 `pg_dump -Fc` 文件；
 - `globals.sql`（角色等全局对象）；
 - `manifest.txt`；
 - `--objects` 时的 `seaweedfs-data.tar.gz`。
@@ -268,7 +279,8 @@ scripts\windows\restore.bat backups\20261130-153000 --yes
 注意事项：
 
 - 恢复会 **DROP 并替换** 目标库对象，执行前建议先做一次新备份；
-- 全栈恢复会先停止使用 PostgreSQL 的应用服务，恢复后再启动此前在运行的服务；
+- 全栈恢复会先停止使用 PostgreSQL 的应用服务（含 Temporal worker / UI /
+  server），恢复后再启动此前在运行的服务；
 - 备份通过 `pg_dump` 在线执行，各数据库之间不是同一时刻的全局快照；
 - `globals.sql` 的恢复为尽力而为：已存在的角色会报重复，密码不会自动更新；
 - 默认不备份 SeaweedFS 对象；如需完整数据，请使用 `--objects`；
@@ -279,6 +291,7 @@ scripts\windows\restore.bat backups\20261130-153000 --yes
 ```bat
 scripts\windows\db-shell.bat
 scripts\windows\db-shell.bat eaip_analytics
+scripts\windows\db-shell.bat temporal
 scripts\windows\db-shell.bat --spike eaip_core
 ```
 
@@ -463,7 +476,8 @@ scripts\windows\restart.bat superset
 ## 安全建议
 
 - 所有示例密码仅用于本机演示，部署到共享环境前必须更换；
-- 全栈只对外发布 8000/3000/8080/8088；开发端口映射仅绑定 `127.0.0.1`；
+- 全栈对外发布 8000/3000/8080/8088/8233（Temporal UI）；开发端口映射
+  （含 Temporal gRPC 7233）仅绑定 `127.0.0.1`；
 - 不要把 `deploy\docker\.env`、根 `.env`、`backups\` 提交到版本库或上传到公开位置；
 - 备份文件包含业务数据与角色信息，应按敏感数据管理；
 - 当前脚本未包含 TLS、反向代理、密钥轮换等生产加固，正式上线前需另行设计。

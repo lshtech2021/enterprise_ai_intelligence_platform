@@ -5,7 +5,8 @@ rem
 rem  Usage: deploy.bat [--pull] [--no-build] [--no-migrate]
 rem
 rem  Starts: postgres, valkey, seaweedfs, keycloak, litellm, docling,
-rem          superset, eaip-api and eaip-web.
+rem          superset, temporal (+ UI/worker), eaip-api and eaip-web.
+rem  Optional Langfuse is env-only (LANGFUSE_*); not a compose service.
 rem ============================================================================
 setlocal EnableExtensions
 call "%~dp0_common.bat"
@@ -30,7 +31,7 @@ call "%EAIP_LIB%" load_db_env
 
 call "%EAIP_LIB%" any_full_containers
 if not errorlevel 1 goto :ports_ok
-for %%P in (8000 3000 8080 8088) do (
+for %%P in (8000 3000 8080 8088 8233) do (
   call "%EAIP_LIB%" port_free %%P
   if errorlevel 1 (
     echo [ERROR] Host port %%P is already in use.
@@ -85,18 +86,27 @@ echo [INFO] Waiting for eaip-web ...
 call "%EAIP_LIB%" wait_http "http://localhost:%EAIP_WEB_PORT%/" 45 "eaip-web"
 if errorlevel 1 echo [WARN] eaip-web is not reachable yet; check logs with: logs.bat eaip-web
 
+echo [INFO] Waiting for Temporal UI ...
+call "%EAIP_LIB%" wait_http "http://localhost:8233/" 45 "temporal-ui"
+if errorlevel 1 echo [WARN] Temporal UI is not reachable yet; check logs with: logs.bat temporal-ui
+
 echo.
 echo [DONE] EAIP stack is running:
-echo   Web       http://localhost:%EAIP_WEB_PORT%
-echo   API       http://localhost:%EAIP_API_PORT%
-echo   API docs  http://localhost:%EAIP_API_PORT%/docs
-echo   Keycloak  http://localhost:8080
-echo   Superset  http://localhost:8088
+echo   Web         http://localhost:%EAIP_WEB_PORT%
+echo   API         http://localhost:%EAIP_API_PORT%
+echo   API docs    http://localhost:%EAIP_API_PORT%/docs
+echo   Keycloak    http://localhost:8080
+echo   Superset    http://localhost:8088
+echo   Temporal UI http://localhost:8233
+echo.
+echo Optional: set LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY in deploy\docker\.env
+echo for eval/LLM traces ^(no local Langfuse container^).
 echo.
 echo Operations:
 echo   scripts\windows\status.bat             Show containers and endpoints
 echo   scripts\windows\healthcheck.bat        Fail-fast health probe
 echo   scripts\windows\logs.bat -f             Follow all logs
+echo   scripts\windows\logs.bat eaip-temporal-worker -f
 echo   scripts\windows\backup.bat             Dump PostgreSQL databases
 echo   scripts\windows\stop.bat               Stop the stack, keep volumes
 exit /b 0

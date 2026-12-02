@@ -53,6 +53,8 @@ call :check_superset
 if errorlevel 1 set "FAILED=1"
 call :check_docling
 if errorlevel 1 set "FAILED=1"
+call :check_temporal
+if errorlevel 1 set "FAILED=1"
 call :check_dependencies
 if errorlevel 1 set "FAILED=1"
 
@@ -146,6 +148,28 @@ if "%SPIKE_UP%"=="1" (
 )
 echo [SKIP] Docling is not exposed on localhost:5001.
 exit /b 0
+
+:check_temporal
+call "%EAIP_LIB%" full_service_running temporal
+if errorlevel 1 (
+  echo [SKIP] Temporal server container is not running.
+  goto :check_temporal_ui
+)
+echo [OK]   Temporal server container is running.
+call "%EAIP_LIB%" full_service_running eaip-temporal-worker
+if errorlevel 1 (
+  echo [FAIL] temporal is up but eaip-temporal-worker is not running.
+  exit /b 1
+)
+echo [OK]   eaip-temporal-worker container is running.
+:check_temporal_ui
+call "%EAIP_LIB%" full_service_running temporal-ui
+if errorlevel 1 (
+  echo [SKIP] Temporal UI container is not running.
+  exit /b 0
+)
+call :any_http "Temporal UI" "http://localhost:8233/"
+exit /b %ERRORLEVEL%
 
 :check_dependencies
 if "%FULL_UP%%SPIKE_UP%"=="00" (

@@ -51,7 +51,8 @@ echo Usage: db-shell.bat [--spike] [database]
 echo.
 echo   --spike      Use the eaip-spike compose project.
 echo   database     Database name (default: eaip_core). Examples:
-echo                eaip_core, eaip_analytics, keycloak, litellm, superset.
+echo                eaip_core, eaip_analytics, keycloak, litellm, superset,
+echo                temporal, temporal_visibility.
 echo.
 echo Connects as the PostgreSQL superuser from deploy\docker\.env.
 exit /b 0

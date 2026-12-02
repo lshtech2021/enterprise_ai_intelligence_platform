@@ -45,3 +45,12 @@ services:
       - eaip-internal
     ports:
       - "127.0.0.1:4000:4000"
+
+  # Temporal is internal-only in the base compose; publish for host-run API ingest.
+  # temporal-ui already publishes :8233 in docker-compose.yml.
+  temporal:
+    networks:
+      - eaip-edge
+      - eaip-internal
+    ports:
+      - "127.0.0.1:7233:7233"
