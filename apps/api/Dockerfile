@@ -20,7 +20,7 @@ COPY apps/api ./apps/api
 COPY services/agent-runtime ./services/agent-runtime
 COPY database ./database
 
-RUN pip install --upgrade pip && pip install -e .
+RUN pip install --upgrade pip && pip install -e ".[observability,workflow]"
 
 EXPOSE 8000
 

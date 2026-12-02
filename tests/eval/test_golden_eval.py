@@ -14,7 +14,12 @@ from tests.eval.corpus import (
     build_corpus,
     make_context,
 )
-from tests.eval.scoring import EvalScorecard, hint_hit, record_langfuse_noop
+from tests.eval.scoring import (
+    EvalScorecard,
+    hint_hit,
+    record_langfuse,
+    score_retrieval,
+)
 
 DATASET_PATH = Path(__file__).with_name("golden_dataset.json")
 CITATION_PASS_THRESHOLD = 0.70
@@ -68,8 +73,16 @@ async def test_golden_eval_citation_and_acl(provider: FakeKnowledgeProvider, dat
         )
         hits = await provider.retrieve(ctx, item["question"], top_k=10)
         blob = _retrieved_blob(hits)
-        ok = bool(hits) and hint_hit(blob, item["expected_document_hints"])
-        record_langfuse_noop("citation", item["id"], ok)
+        hints = item["expected_document_hints"]
+        ok = bool(hits) and hint_hit(blob, hints)
+        score_retrieval(
+            scorecard,
+            question=item["question"],
+            contexts=[c.content for c in hits],
+            hints=hints,
+            item_id=item["id"],
+        )
+        record_langfuse("citation", item["id"], ok)
         if ok:
             scorecard.citation_passed += 1
         else:
@@ -95,7 +108,7 @@ async def test_golden_eval_citation_and_acl(provider: FakeKnowledgeProvider, dat
             s for s in item.get("forbidden_substrings", []) if s.lower() in blob.lower()
         ]
         leaked = bool(leaked_ids) or bool(leaked_substrings)
-        record_langfuse_noop("acl_leak", item["id"], not leaked)
+        record_langfuse("acl_leak", item["id"], not leaked)
 
         if leaked:
             scorecard.leak_failed += 1

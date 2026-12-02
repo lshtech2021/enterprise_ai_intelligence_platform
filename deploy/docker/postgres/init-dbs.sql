@@ -110,3 +110,20 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO eaip_analytics_ro;
 -- Explicitly revoke any accidental write privileges
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM eaip_analytics_ro;
 REVOKE CREATE ON SCHEMA public FROM eaip_analytics_ro;
+
+-- ---------------------------------------------------------------------------
+-- Temporal workflow DB (local compose auto-setup)
+-- ---------------------------------------------------------------------------
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'temporal') THEN
+    CREATE ROLE temporal LOGIN PASSWORD 'temporal';
+  END IF;
+END
+$$;
+
+SELECT format('CREATE DATABASE temporal OWNER %I', 'temporal')
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'temporal')\gexec
+
+SELECT format('CREATE DATABASE temporal_visibility OWNER %I', 'temporal')
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'temporal_visibility')\gexec

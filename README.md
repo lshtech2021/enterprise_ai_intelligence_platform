@@ -129,6 +129,23 @@ real pgvector + RRF hybrid retrieve: migrate DB, ingest fixtures with
 `EAIP_ASYNC_INGEST=0`, then call `POST /api/v1/knowledge/retrieve` for each
 golden question and compare hints (or point `tests/eval` at a seeded provider).
 
+EVAL-01 records heuristic context precision/recall (Ragas-compatible) and
+optional Langfuse scores when `LANGFUSE_PUBLIC_KEY` + `LANGFUSE_SECRET_KEY`
+are set. Without credentials the hooks are silent no-ops.
+
+### Temporal ingest (compose)
+
+Full stack starts Temporal (`temporal:7233`), UI on `http://localhost:8233`,
+and `eaip-temporal-worker`. Document upload uses `DocumentIngestWorkflow`
+when `TEMPORAL_HOST` is set (compose default). Host/API unit tests leave
+`TEMPORAL_HOST` empty and use the in-memory `WorkflowProvider`.
+
+Postgres init creates `temporal` / `temporal_visibility` DBs (see
+`deploy/docker/postgres/init-dbs.sql`). On an existing volume, apply that SQL
+once or recreate the postgres volume.
+
+Optional extras: `pip install -e ".[observability,workflow]"`.
+
 ## Phase 1–3 status
 
 | ID | Deliverable |
@@ -139,6 +156,8 @@ golden question and compare hints (or point `tests/eval` at a seeded provider).
 | SEC-01 | OIDC + header auth; `SET LOCAL` tenant session |
 | INGEST-01 | DocumentService + DoclingPgVectorProvider |
 | EVAL-01 | 35-question golden eval (citation + ACL leak, incl. 10-K-style) |
+| OBS-01 | Langfuse eval/LLM traces + Ragas heuristic P/R (optional LLM faithfulness) |
+| WF-01 | Temporal DocumentIngestWorkflow + worker; in-memory fallback |
 | UI-01 | Next.js auth, workspaces, uploader, status table |
 | AGENT-01 | ResearchReportGraph via LiteLLM (fake mode supported) |
 | BI-01/02 | sqlglot firewall + Superset guest tokens |

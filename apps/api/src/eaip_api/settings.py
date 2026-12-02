@@ -40,6 +40,24 @@ class Settings(BaseSettings):
         default=True,
         validation_alias=AliasChoices("EAIP_ASYNC_INGEST", "async_ingest"),
     )
+    # When set (e.g. temporal:7233), use TemporalWorkflowProvider instead of in-memory.
+    temporal_host: str = Field(
+        default="",
+        validation_alias=AliasChoices("TEMPORAL_HOST", "temporal_host"),
+    )
+    temporal_namespace: str = Field(
+        default="default",
+        validation_alias=AliasChoices("TEMPORAL_NAMESPACE", "temporal_namespace"),
+    )
+    temporal_task_queue: str = Field(
+        default="eaip-ingest",
+        validation_alias=AliasChoices("TEMPORAL_TASK_QUEUE", "temporal_task_queue"),
+    )
+    # Prefer Temporal for document ingest when host is configured.
+    temporal_ingest: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("EAIP_TEMPORAL_INGEST", "temporal_ingest"),
+    )
 
     # Object storage (SeaweedFS S3)
     s3_endpoint: str = "http://localhost:8333"

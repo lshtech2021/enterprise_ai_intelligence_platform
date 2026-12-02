@@ -7,6 +7,7 @@ from eaip_api.routes.agent import router as agent_router
 from eaip_api.routes.analytics import router as analytics_router
 from eaip_api.routes.documents import router as documents_router
 from eaip_api.routes.workspaces import router as workspaces_router
+from eaip_api.routes.workflows import router as workflows_router
 from eaip_api.settings import get_settings
 
 
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_router)
     app.include_router(analytics_router)
     app.include_router(workspaces_router)
+    app.include_router(workflows_router)
     return app
 
 

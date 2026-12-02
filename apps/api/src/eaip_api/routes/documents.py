@@ -105,13 +105,35 @@ async def upload_document(
             acl_principals=list(doc.acl_principals or ctx.principals),
             metadata={"filename": filename},
         )
-        background_tasks.add_task(
-            service.process_ingest_job,
-            ctx,
-            document_id=doc.id,
-            job_id=job_id,
-            req=req,
+        use_temporal = bool(
+            settings.temporal_ingest and (settings.temporal_host or "").strip()
         )
+        if use_temporal:
+            from eaip_api.providers.workflow import get_workflow_provider
+
+            provider = get_workflow_provider(settings)
+            background_tasks.add_task(
+                provider.start_workflow,
+                ctx,
+                "DocumentIngestWorkflow",
+                f"ingest:{doc.id}:{job_id}",
+                {
+                    "document_id": str(doc.id),
+                    "job_id": job_id,
+                    "s3_uri": doc.s3_uri,
+                    "mime_type": doc.mime_type,
+                    "acl_principals": list(doc.acl_principals or ctx.principals),
+                    "filename": filename,
+                },
+            )
+        else:
+            background_tasks.add_task(
+                service.process_ingest_job,
+                ctx,
+                document_id=doc.id,
+                job_id=job_id,
+                req=req,
+            )
     return UploadResponse(document=_document_out(doc), job_id=job_id)
 
 

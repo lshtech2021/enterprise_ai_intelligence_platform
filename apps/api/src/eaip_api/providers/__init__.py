@@ -9,16 +9,22 @@ from eaip_api.providers.embeddings import (
     fake_embed,
     should_use_fake_embeddings,
 )
-from eaip_api.providers.workflow import InMemoryWorkflowProvider
+from eaip_api.providers.workflow import (
+    InMemoryWorkflowProvider,
+    TemporalWorkflowProvider,
+    get_workflow_provider,
+)
 
 __all__ = [
     "DoclingPgVectorProvider",
     "EMBEDDING_DIM",
     "InMemoryWorkflowProvider",
     "PostgresSupersetAnalyticsProvider",
+    "TemporalWorkflowProvider",
     "TextChunk",
     "chunk_text",
     "embed_texts",
     "fake_embed",
+    "get_workflow_provider",
     "should_use_fake_embeddings",
 ]

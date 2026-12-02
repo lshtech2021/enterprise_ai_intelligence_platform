@@ -116,6 +116,19 @@ async def chat_completion(
     content = message.get("content")
     if not isinstance(content, str):
         raise RuntimeError("LLM returned empty content")
+    try:
+        from eaip_api.observability.langfuse_client import trace_llm_generation
+
+        trace_llm_generation(
+            name="research.synthesize",
+            user_id=user,
+            metadata=metadata,
+            input_payload=messages,
+            output=content,
+            model=model,
+        )
+    except Exception:
+        pass
     return content
 
 

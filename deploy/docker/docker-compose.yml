@@ -177,7 +177,69 @@ services:
       - eaip-internal
 
   # ---------------------------------------------------------------------------
-  # 5. EAIP Application Services (Custom Core & Frontend)
+  # 5. Temporal (workflow orchestration)
+  # ---------------------------------------------------------------------------
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    restart: unless-stopped
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: ${TEMPORAL_DB_USER:-temporal}
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:-temporal}
+      POSTGRES_SEEDS: postgres
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - eaip-internal
+
+  temporal-ui:
+    image: temporalio/ui:2.31.2
+    restart: unless-stopped
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8233:8080"
+    depends_on:
+      - temporal
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  eaip-temporal-worker:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    command: ["eaip-temporal-worker"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://eaip_app:${EAIP_APP_PASSWORD:?required}@postgres:5432/eaip_core
+      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379/0
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?required}
+      DOCLING_BASE_URL: http://docling-serve:5001
+      TEMPORAL_HOST: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: eaip-ingest
+      EAIP_FAKE_EMBEDDINGS: ${EAIP_FAKE_EMBEDDINGS:-0}
+      EMBEDDING_API_BASE: ${EMBEDDING_API_BASE:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      LLM_API_BASE: ${LLM_API_BASE:-http://litellm:4000}
+      LLM_API_KEY: ${LLM_API_KEY:-${LITELLM_MASTER_KEY:?required}}
+    depends_on:
+      - temporal
+      - postgres
+      - valkey
+    networks:
+      - eaip-internal
+
+  # ---------------------------------------------------------------------------
+  # 6. EAIP Application Services (Custom Core & Frontend)
   # ---------------------------------------------------------------------------
   eaip-api:
     build:
@@ -210,6 +272,13 @@ services:
       EAIP_FAKE_EMBEDDINGS: ${EAIP_FAKE_EMBEDDINGS:-0}
       EAIP_FAKE_SUPERSET: ${EAIP_FAKE_SUPERSET:-0}
       EAIP_ANALYTICS_USE_CORE_DB: ${EAIP_ANALYTICS_USE_CORE_DB:-1}
+      TEMPORAL_HOST: ${TEMPORAL_HOST:-temporal:7233}
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-eaip-ingest}
+      EAIP_TEMPORAL_INGEST: ${EAIP_TEMPORAL_INGEST:-1}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
     ports:
       - "8000:8000"
     depends_on:
