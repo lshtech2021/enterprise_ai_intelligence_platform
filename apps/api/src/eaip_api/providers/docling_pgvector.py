@@ -235,51 +235,78 @@ class DoclingPgVectorProvider:
     async def _extract_markdown(
         self, req: DocumentIngestRequest
     ) -> tuple[str, str, dict[int, dict[str, float]]]:
-        result = await self._try_docling(req)
+        result, err = await self._try_docling(req)
         if result is not None:
             markdown, page_bboxes = result
             return markdown, "docling", page_bboxes
         if _is_html_request(req):
+            detail = err or "docling-serve unavailable"
             raise RuntimeError(
                 "Docling conversion required for HTML/HTM filings; "
-                "refusing raw XBRL/HTML offline fallback"
+                f"refusing raw XBRL/HTML offline fallback ({detail})"
             )
         return self._offline_parse(req), "offline", {}
 
     async def _try_docling(
         self, req: DocumentIngestRequest
-    ) -> tuple[str, dict[int, dict[str, float]]] | None:
+    ) -> tuple[tuple[str, dict[int, dict[str, float]]] | None, str | None]:
+        """Return ((markdown, bboxes), None) on success, else (None, reason)."""
         base = self.settings.docling_base_url.rstrip("/")
         convert_timeout = float(self.settings.docling_timeout_seconds)
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
-                # Probe availability; if unreachable, offline mode.
-                probe = await client.get(f"{base}/health")
-                if probe.status_code >= 400:
-                    return None
+                # Prefer /ready (models + queue/worker). Fall back to /health
+                # for older images that lack readiness.
+                ready = await client.get(f"{base}/ready")
+                if ready.status_code == 404:
+                    ready = await client.get(f"{base}/health")
+                if ready.status_code >= 400:
+                    body = (ready.text or "")[:300]
+                    reason = (
+                        f"docling not ready at {base}/ready "
+                        f"(HTTP {ready.status_code}): {body}"
+                    )
+                    logger.warning("%s", reason)
+                    return None, reason
+
                 key = S3Storage.key_from_uri(req.s3_uri)
                 payload_bytes = self.storage.get_bytes(key)
-                files = {"files": (key.split("/")[-1], payload_bytes, req.mime_type)}
+                filename = key.split("/")[-1] or "upload.bin"
+                files = {"files": (filename, payload_bytes, req.mime_type)}
                 response = await client.post(
                     f"{base}/v1/convert/file",
                     files=files,
+                    data={"to_formats": "md"},
                     timeout=convert_timeout,
                 )
                 if response.status_code >= 400:
-                    logger.info("docling-serve convert failed: %s", response.status_code)
-                    return None
+                    body = (response.text or "")[:300]
+                    reason = (
+                        f"docling convert failed HTTP {response.status_code}: {body}"
+                    )
+                    logger.warning("%s", reason)
+                    return None, reason
                 data = response.json()
+                status = str(data.get("status") or "").lower()
+                if status in {"failure", "failed", "error"}:
+                    errors = data.get("errors") or []
+                    reason = f"docling convert status={status}: {errors!r}"
+                    logger.warning("%s", reason)
+                    return None, reason
                 md = (
                     data.get("document", {}).get("md_content")
                     or data.get("md_content")
                     or data.get("markdown")
                 )
                 if not md:
-                    return None
-                return str(md), _page_bboxes_from_docling(data)
-        except Exception:
-            logger.debug("docling-serve unavailable; using offline parse", exc_info=True)
-            return None
+                    reason = "docling convert returned empty markdown"
+                    logger.warning("%s", reason)
+                    return None, reason
+                return (str(md), _page_bboxes_from_docling(data)), None
+        except Exception as exc:
+            reason = f"docling-serve unreachable at {base}: {exc}"
+            logger.warning("%s", reason, exc_info=True)
+            return None, reason
 
     def _offline_parse(self, req: DocumentIngestRequest) -> str:
         key = S3Storage.key_from_uri(req.s3_uri)

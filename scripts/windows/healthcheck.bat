@@ -133,12 +133,24 @@ call :strict_http "Superset" "http://localhost:8088/health"
 exit /b %ERRORLEVEL%
 
 :check_docling
-call "%EAIP_LIB%" http_code "http://localhost:5001/health"
+rem Prefer /ready (models + RQ worker). Fall back to /health for older images.
+call "%EAIP_LIB%" http_code "http://localhost:5001/ready"
 if "%_code%"=="000" goto :check_docling_down
+if "%_code%"=="404" goto :check_docling_health
 if "%_code%"=="200" (
-  echo [OK]   Docling HTTP 200
+  echo [OK]   Docling ready HTTP 200
   exit /b 0
 )
+echo [FAIL] Docling not ready HTTP %_code% at http://localhost:5001/ready
+echo        Ensure docling-serve AND docling-worker are running ^(RQ engine^).
+exit /b 1
+:check_docling_health
+call "%EAIP_LIB%" http_code "http://localhost:5001/health"
+if "%_code%"=="200" (
+  echo [OK]   Docling health HTTP 200 ^(no /ready endpoint^)
+  exit /b 0
+)
+if "%_code%"=="000" goto :check_docling_down
 echo [FAIL] Docling returned HTTP %_code% at http://localhost:5001/health
 exit /b 1
 :check_docling_down

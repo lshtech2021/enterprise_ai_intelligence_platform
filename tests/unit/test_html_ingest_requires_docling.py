@@ -29,7 +29,7 @@ async def test_html_ingest_fails_when_docling_unavailable() -> None:
     session.get = AsyncMock(return_value=doc)
 
     provider = DoclingPgVectorProvider(session, settings=Settings(), storage=MagicMock())
-    provider._try_docling = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    provider._try_docling = AsyncMock(return_value=(None, "unreachable"))  # type: ignore[method-assign]
 
     req = DocumentIngestRequest(
         document_id=uuid4(),
@@ -52,7 +52,7 @@ async def test_plain_text_still_allows_offline_parse() -> None:
     session.get = AsyncMock(return_value=doc)
 
     provider = DoclingPgVectorProvider(session, settings=Settings(), storage=MagicMock())
-    provider._try_docling = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    provider._try_docling = AsyncMock(return_value=(None, "unreachable"))  # type: ignore[method-assign]
     provider._offline_parse = MagicMock(return_value="plain memo text")  # type: ignore[method-assign]
     provider._replace_pages = AsyncMock()  # type: ignore[method-assign]
     provider._embed_texts = AsyncMock(return_value=[[0.1] * 8])  # type: ignore[method-assign]
@@ -80,7 +80,9 @@ async def test_docling_success_records_parser_metadata() -> None:
     session.get = AsyncMock(return_value=doc)
 
     provider = DoclingPgVectorProvider(session, settings=Settings(), storage=MagicMock())
-    provider._try_docling = AsyncMock(return_value=("# Item 8\n\nHello", {}))  # type: ignore[method-assign]
+    provider._try_docling = AsyncMock(
+        return_value=(("# Item 8\n\nHello", {}), None)
+    )  # type: ignore[method-assign]
     provider._replace_pages = AsyncMock()  # type: ignore[method-assign]
     provider._embed_texts = AsyncMock(return_value=[[0.1] * 8])  # type: ignore[method-assign]
     provider._replace_chunks = AsyncMock()  # type: ignore[method-assign]

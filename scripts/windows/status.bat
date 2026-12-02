@@ -43,7 +43,7 @@ call :probe "API docs   " "http://localhost:%EAIP_API_PORT%/docs"
 call :probe "Web        " "http://localhost:%EAIP_WEB_PORT%/"
 call :probe "Keycloak   " "http://localhost:8080/realms/eaip/.well-known/openid-configuration"
 call :probe "Superset   " "http://localhost:8088/health"
-call :probe "Docling    " "http://localhost:5001/health"
+call :probe "Docling    " "http://localhost:5001/ready"
 call :probe "Temporal UI" "http://localhost:8233/"
 call :probe "Edge       " "http://localhost:8085/"
 
