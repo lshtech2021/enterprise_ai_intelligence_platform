@@ -11,6 +11,7 @@ from langgraph.graph import END, START, StateGraph
 
 from eaip_agent.cite_text import citation_quote_from_content
 from eaip_agent.llm import chat_completion, should_use_fake_llm
+from eaip_agent.metrics_select import select_metric_for_question
 from eaip_domain.context import TenantContext
 from eaip_integration.knowledge import CitationChunk, KnowledgeProvider
 
@@ -146,16 +147,17 @@ class ResearchReportGraph:
         if self.analytics is None:
             return {"sql_result": None}
         ctx = _ctx_from_state(state)
-        # Prefer a simple allowlisted probe; skip quietly on validation/execution errors.
+        # Select an allowlisted metric from the question; skip quietly on errors.
         try:
             metrics = await self.analytics.list_semantic_metrics(ctx)
-            if not metrics:
+            metric = select_metric_for_question(state["question"], metrics)
+            if metric is None:
                 return {"sql_result": None}
-            view = metrics[0].sql_view
-            sql = f"SELECT * FROM {view}"
+            sql = f"SELECT * FROM {metric.sql_view}"
             result = await self.analytics.execute_validated_sql(ctx, sql, max_rows=50)
             return {
                 "sql_result": {
+                    "metric": metric.name,
                     "validated_sql": result.validated_sql,
                     "columns": result.columns,
                     "rows": result.rows,
@@ -188,7 +190,15 @@ class ResearchReportGraph:
         if use_fake:
             draft = self._template_report(state["question"], evidence, citations, sql_result)
         else:
-            draft = await self._llm_report(state["question"], evidence, citations, sql_result)
+            draft = await self._llm_report(
+                state["question"],
+                evidence,
+                citations,
+                sql_result,
+                user_id=state.get("user_id") or "unknown",
+                tenant_id=state.get("tenant_id") or "",
+                trace_id=state.get("trace_id") or "agent",
+            )
         draft.setdefault("citations", citations)
         return {"draft_report": draft, "citations": citations}
 
@@ -255,6 +265,10 @@ class ResearchReportGraph:
         evidence: list[dict[str, Any]],
         citations: list[dict[str, Any]],
         sql_result: dict[str, Any] | None,
+        *,
+        user_id: str,
+        tenant_id: str,
+        trace_id: str,
     ) -> dict[str, Any]:
         prompt = {
             "question": question,
@@ -280,6 +294,8 @@ class ResearchReportGraph:
             model=self.llm_model,
             thinking=self.llm_thinking,
             fake=False,
+            user=user_id,
+            metadata={"tenant_id": tenant_id, "trace_id": trace_id},
         )
         try:
             parsed = json.loads(content)

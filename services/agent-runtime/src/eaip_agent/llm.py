@@ -63,6 +63,8 @@ async def chat_completion(
     fake: bool | None = None,
     temperature: float = 0.2,
     thinking: str | None = None,
+    user: str | None = None,
+    metadata: dict[str, Any] | None = None,
     client: httpx.AsyncClient | None = None,
 ) -> str:
     """
@@ -88,6 +90,11 @@ async def chat_completion(
     }
     if thinking:
         payload["thinking"] = {"type": thinking}
+    # PRD §5.4 tenant attribution for LiteLLM budgets / Langfuse.
+    if user:
+        payload["user"] = user
+    if metadata:
+        payload["metadata"] = metadata
 
     owned_client = client is None
     http = client or httpx.AsyncClient(timeout=60.0)
