@@ -24,9 +24,19 @@ services:
       POSTGRES_USER: ${PG_ROOT_USER:-eaip_admin}
       POSTGRES_PASSWORD: ${PG_ROOT_PASSWORD:?required}
       POSTGRES_DB: eaip_core
+      EAIP_APP_PASSWORD: ${EAIP_APP_PASSWORD:?required}
+      EAIP_RO_PASSWORD: ${EAIP_RO_PASSWORD:?required}
+      KC_DB_USER: ${KC_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?required}
+      LITELLM_DB_USER: ${LITELLM_DB_USER:-litellm}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:?required}
+      SUPERSET_DB_USER: ${SUPERSET_DB_USER:-superset}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:?required}
+      TEMPORAL_DB_USER: ${TEMPORAL_DB_USER:-temporal}
+      TEMPORAL_DB_PASSWORD: ${TEMPORAL_DB_PASSWORD:-temporal}
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
+      - ./postgres/init-dbs.sh:/docker-entrypoint-initdb.d/init-dbs.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d eaip_core"]
       interval: 10s
