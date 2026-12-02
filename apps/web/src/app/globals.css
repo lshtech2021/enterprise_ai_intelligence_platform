@@ -62,6 +62,84 @@ mark.eaip-cite-hl {
   box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25);
 }
 
+/* Cited excerpt markdown preview (CitationPanel) */
+.eaip-md-preview :where(h1, h2, h3, h4) {
+  font-family: var(--font-source-serif), Georgia, serif;
+  font-weight: 600;
+  color: var(--color-ink);
+  margin: 0.75em 0 0.35em;
+  line-height: 1.25;
+}
+.eaip-md-preview :where(h1) {
+  font-size: 1.15rem;
+}
+.eaip-md-preview :where(h2) {
+  font-size: 1.05rem;
+}
+.eaip-md-preview :where(h3, h4) {
+  font-size: 1rem;
+}
+.eaip-md-preview :where(p, ul, ol) {
+  margin: 0.4em 0;
+}
+.eaip-md-preview :where(ul) {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.eaip-md-preview :where(ol) {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.eaip-md-preview :where(a) {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.eaip-md-preview :where(code) {
+  font-size: 0.85em;
+  background: var(--color-surface-muted);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.35em;
+}
+.eaip-md-preview :where(pre) {
+  overflow-x: auto;
+  background: var(--color-surface-muted);
+  border-radius: 0.375rem;
+  padding: 0.75rem 1rem;
+  margin: 0.5em 0;
+}
+.eaip-md-preview :where(pre code) {
+  background: transparent;
+  padding: 0;
+}
+.eaip-md-preview :where(blockquote) {
+  border-left: 2px solid var(--color-accent);
+  padding-left: 0.75rem;
+  color: var(--color-ink-muted);
+  margin: 0.5em 0;
+}
+.eaip-md-preview :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+  margin: 0.6em 0;
+}
+.eaip-md-preview :where(th, td) {
+  border: 1px solid var(--color-border);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.eaip-md-preview :where(th) {
+  background: var(--color-surface-muted);
+  font-weight: 600;
+}
+.eaip-md-preview :where(hr) {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  margin: 0.75em 0;
+}
+
 .react-pdf__Page {
   margin: 0 auto 1rem;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);

@@ -1,5 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
 type Props = {
   documentTitle?: string | null;
   pageNumber?: number | null;
@@ -12,6 +16,8 @@ type Props = {
   /** Hide title chrome when embedded inside DocumentPreviewPane */
   compact?: boolean;
 };
+
+type ExcerptMode = "preview" | "source";
 
 function highlightExcerpt(pageContent: string, excerpt: string) {
   const needle = excerpt.trim();
@@ -27,6 +33,54 @@ function highlightExcerpt(pageContent: string, excerpt: string) {
   };
 }
 
+function ModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: ExcerptMode;
+  onChange: (mode: ExcerptMode) => void;
+}) {
+  return (
+    <div
+      className="inline-flex rounded border border-border bg-surface-raised p-0.5 text-[11px]"
+      role="group"
+      aria-label="Excerpt display mode"
+    >
+      {(
+        [
+          ["preview", "Preview"],
+          ["source", "Source"],
+        ] as const
+      ).map(([value, label]) => {
+        const active = mode === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(value)}
+            className={`rounded px-2 py-0.5 font-medium transition-colors ${
+              active
+                ? "bg-accent-muted text-accent"
+                : "text-ink-subtle hover:text-ink"
+            }`}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function MarkdownPreview({ content }: { content: string }) {
+  return (
+    <div className="eaip-md-preview text-sm leading-relaxed text-ink">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+    </div>
+  );
+}
+
 export function CitationPanel({
   documentTitle,
   pageNumber,
@@ -38,6 +92,8 @@ export function CitationPanel({
   onClear,
   compact = false,
 }: Props) {
+  const [mode, setMode] = useState<ExcerptMode>("preview");
+
   if (loading) {
     return (
       <aside className="rounded border border-accent/30 bg-accent-muted/40 px-4 py-3 text-sm text-ink-muted">
@@ -57,8 +113,11 @@ export function CitationPanel({
     );
   }
 
+  const body = content || "No excerpt text is available for this citation.";
   const highlighted =
-    pageContent && content ? highlightExcerpt(pageContent, content) : null;
+    mode === "source" && pageContent && content
+      ? highlightExcerpt(pageContent, content)
+      : null;
 
   return (
     <aside
@@ -80,41 +139,47 @@ export function CitationPanel({
               {sectionPath ? ` · ${sectionPath}` : ""}
             </p>
           </div>
-          {onClear && (
-            <button
-              type="button"
-              onClick={onClear}
-              className="shrink-0 text-xs text-ink-subtle hover:text-ink hover:underline"
-            >
-              Clear
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            <ModeToggle mode={mode} onChange={setMode} />
+            {onClear && (
+              <button
+                type="button"
+                onClick={onClear}
+                className="text-xs text-ink-subtle hover:text-ink hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
       )}
       {compact && (
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
-          Cited excerpt
-          {pageNumber != null ? ` · p.${pageNumber}` : ""}
-        </p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
+            Cited excerpt
+            {pageNumber != null ? ` · p.${pageNumber}` : ""}
+          </p>
+          <ModeToggle mode={mode} onChange={setMode} />
+        </div>
       )}
 
-      {highlighted ? (
-        <p
-          className={`${compact ? "" : "mt-3 "}whitespace-pre-wrap text-sm leading-relaxed text-ink`}
-        >
-          {highlighted.before}
-          <mark className="rounded bg-amber-200/80 px-0.5 text-ink">
-            {highlighted.match}
-          </mark>
-          {highlighted.after}
-        </p>
-      ) : (
-        <blockquote
-          className={`${compact ? "" : "mt-3 "}border-l-2 border-accent pl-3 text-sm leading-relaxed text-ink whitespace-pre-wrap`}
-        >
-          {content || "No excerpt text is available for this citation."}
-        </blockquote>
-      )}
+      <div className={compact ? "" : "mt-3"}>
+        {mode === "preview" ? (
+          <MarkdownPreview content={body} />
+        ) : highlighted ? (
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
+            {highlighted.before}
+            <mark className="rounded bg-amber-200/80 px-0.5 text-ink">
+              {highlighted.match}
+            </mark>
+            {highlighted.after}
+          </p>
+        ) : (
+          <blockquote className="border-l-2 border-accent pl-3 text-sm leading-relaxed text-ink whitespace-pre-wrap">
+            {body}
+          </blockquote>
+        )}
+      </div>
     </aside>
   );
 }
