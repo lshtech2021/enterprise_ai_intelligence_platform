@@ -191,7 +191,12 @@ class PostgresSupersetAnalyticsProvider:
                 )
                 login.raise_for_status()
                 access = login.json().get("access_token")
-                guest_payload = {
+                dataset_ids = [
+                    item.strip()
+                    for item in (self.settings.superset_allowed_dataset_ids or "").split(",")
+                    if item.strip()
+                ]
+                guest_payload: dict[str, Any] = {
                     "resources": [{"type": "dashboard", "id": dashboard_id}],
                     "rls": [{"clause": f"tenant_id = '{ctx.tenant_id}'"}],
                     "user": {
@@ -200,6 +205,18 @@ class PostgresSupersetAnalyticsProvider:
                         "last_name": "eaip",
                     },
                 }
+                if dataset_ids:
+                    # PRD §5.3: bind allowed_dataset_ids so clients cannot widen scope.
+                    guest_payload["rls"] = [
+                        {
+                            "clause": f"tenant_id = '{ctx.tenant_id}'",
+                            "dataset": int(ds_id) if ds_id.isdigit() else ds_id,
+                        }
+                        for ds_id in dataset_ids
+                    ]
+                    guest_payload["resources"].extend(
+                        {"type": "dataset", "id": ds_id} for ds_id in dataset_ids
+                    )
                 guest = await client.post(
                     f"{base}/api/v1/security/guest_token/",
                     headers={"Authorization": f"Bearer {access}"},
@@ -215,17 +232,21 @@ class PostgresSupersetAnalyticsProvider:
                     expires_in_seconds=300,
                 )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("Superset unavailable (%s); returning fake guest token", exc)
-            token = mint_fake_guest_token(
-                dashboard_id,
-                str(ctx.tenant_id),
-                self.settings.superset_guest_secret,
-            )
-            return SupersetEmbedSession(
-                dashboard_id=dashboard_id,
-                guest_token=token,
-                expires_in_seconds=300,
-            )
+            if should_use_fake_superset(self.settings):
+                logger.warning(
+                    "Superset unavailable (%s); returning fake guest token", exc
+                )
+                token = mint_fake_guest_token(
+                    dashboard_id,
+                    str(ctx.tenant_id),
+                    self.settings.superset_guest_secret,
+                )
+                return SupersetEmbedSession(
+                    dashboard_id=dashboard_id,
+                    guest_token=token,
+                    expires_in_seconds=300,
+                )
+            raise
 
 
 def _jsonable(value: Any) -> Any:

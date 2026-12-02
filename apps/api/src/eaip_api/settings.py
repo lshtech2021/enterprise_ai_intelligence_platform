@@ -143,6 +143,21 @@ class Settings(BaseSettings):
     )
     superset_username: str = "admin"
     superset_password: str = "admin"
+    # Comma-separated Superset dataset IDs bound into guest tokens (PRD §5.3).
+    superset_allowed_dataset_ids: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "SUPERSET_ALLOWED_DATASET_IDS",
+            "superset_allowed_dataset_ids",
+        ),
+    )
+    superset_default_dashboard_id: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "SUPERSET_DEFAULT_DASHBOARD_ID",
+            "superset_default_dashboard_id",
+        ),
+    )
     metrics_catalog_path: str | None = None
     # When True, analytics RO queries use database_url (local single-DB / schema analytics).
     analytics_use_core_db: bool = Field(

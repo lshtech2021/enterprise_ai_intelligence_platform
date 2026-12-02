@@ -58,6 +58,28 @@ async def execute_sql(
         ) from exc
 
 
+class DashboardInfo(BaseModel):
+    dashboard_id: str
+    allowed_dataset_ids: list[str]
+
+
+@router.get("/api/v1/analytics/dashboards/default", response_model=DashboardInfo)
+async def default_dashboard(
+    ctx: TenantContext = Depends(get_tenant_context),
+    settings: Settings = Depends(get_settings),
+) -> DashboardInfo:
+    _ = ctx
+    dataset_ids = [
+        item.strip()
+        for item in (settings.superset_allowed_dataset_ids or "").split(",")
+        if item.strip()
+    ]
+    return DashboardInfo(
+        dashboard_id=settings.superset_default_dashboard_id or "",
+        allowed_dataset_ids=dataset_ids,
+    )
+
+
 @router.post(
     "/api/v1/analytics/dashboards/{dashboard_id}/embed-token",
     response_model=SupersetEmbedSession,
