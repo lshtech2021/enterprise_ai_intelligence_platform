@@ -23,6 +23,7 @@ export type DocumentRecord = {
   updated_at?: string;
   workspace_id?: string;
   s3_uri?: string;
+  metadata?: Record<string, unknown>;
 };
 
 export type Citation = {
@@ -251,6 +252,30 @@ export function createApiClient(opts: ApiClientOptions = {}) {
         headers: buildHeaders(opts, undefined, true),
         body: form,
       });
+      if (!res.ok) throw await parseError(res);
+      const data = await res.json();
+      return (data.document ?? data) as DocumentRecord;
+    },
+
+    async deleteDocument(documentId: string): Promise<void> {
+      const res = await fetch(
+        `${base}/api/v1/documents/${encodeURIComponent(documentId)}`,
+        {
+          method: "DELETE",
+          headers: buildHeaders(opts),
+        },
+      );
+      if (!res.ok) throw await parseError(res);
+    },
+
+    async reingestDocument(documentId: string): Promise<DocumentRecord> {
+      const res = await fetch(
+        `${base}/api/v1/documents/${encodeURIComponent(documentId)}/reingest`,
+        {
+          method: "POST",
+          headers: buildHeaders(opts),
+        },
+      );
       if (!res.ok) throw await parseError(res);
       const data = await res.json();
       return (data.document ?? data) as DocumentRecord;

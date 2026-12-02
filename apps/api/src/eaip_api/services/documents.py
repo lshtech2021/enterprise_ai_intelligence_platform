@@ -176,6 +176,52 @@ class DocumentService:
     def get_ingest_job(self, job_id: str) -> dict[str, Any] | None:
         return get_job_status(job_id, settings=self.settings)
 
+    async def prepare_reingest(
+        self,
+        ctx: TenantContext,
+        document_id: UUID,
+    ) -> tuple[Document, str, DocumentIngestRequest]:
+        """
+        Reset a failed/pending document and build an ingest request for the
+        existing S3 object. Caller commits then schedules BackgroundTasks.
+        """
+        doc = await self.get_document(ctx, document_id)
+        if doc is None:
+            raise LookupError(f"Document {document_id} not found")
+        status = (doc.status or "").lower()
+        if status not in {"failed", "pending"}:
+            raise ValueError(
+                f"Re-ingest allowed only for failed or pending documents "
+                f"(status={doc.status!r})"
+            )
+
+        job_id = str(uuid4())
+        meta = dict(doc.metadata_ or {})
+        meta["ingest_job_id"] = job_id
+        meta.pop("ingest_error", None)
+        filename = str(meta.get("filename") or S3Storage.filename_from_uri(doc.s3_uri))
+        meta["filename"] = filename
+        doc.metadata_ = meta
+        doc.status = "pending"
+        await self.session.flush()
+        await self.session.refresh(doc)
+
+        set_job_status(
+            job_id,
+            status="queued",
+            document_id=document_id,
+            settings=self.settings,
+        )
+        req = DocumentIngestRequest(
+            document_id=document_id,
+            version=doc.version,
+            s3_uri=doc.s3_uri,
+            mime_type=doc.mime_type,
+            acl_principals=list(doc.acl_principals or ctx.principals),
+            metadata={"filename": filename},
+        )
+        return doc, job_id, req
+
     async def list_documents(self, ctx: TenantContext) -> list[Document]:
         result = await self.session.execute(
             select(Document)

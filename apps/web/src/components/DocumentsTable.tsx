@@ -18,11 +18,19 @@ function formatDate(iso?: string) {
   }
 }
 
+function ingestError(doc: DocumentRecord): string | null {
+  const raw = doc.metadata?.ingest_error;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
 type Props = {
   documents: DocumentRecord[];
   loading?: boolean;
   error?: string | null;
   selectedDocumentId?: string | null;
+  busyDocumentId?: string | null;
+  onDelete?: (doc: DocumentRecord) => void;
+  onReingest?: (doc: DocumentRecord) => void;
 };
 
 export function DocumentsTable({
@@ -30,6 +38,9 @@ export function DocumentsTable({
   loading,
   error,
   selectedDocumentId,
+  busyDocumentId,
+  onDelete,
+  onReingest,
 }: Props) {
   if (loading) {
     return (
@@ -58,6 +69,8 @@ export function DocumentsTable({
     );
   }
 
+  const showActions = Boolean(onDelete || onReingest);
+
   return (
     <div className="overflow-x-auto rounded border border-border">
       <table className="min-w-full text-sm">
@@ -68,6 +81,9 @@ export function DocumentsTable({
             <th className="px-4 py-2.5 font-medium">Status</th>
             <th className="px-4 py-2.5 font-medium">Version</th>
             <th className="px-4 py-2.5 font-medium">Created</th>
+            {showActions && (
+              <th className="px-4 py-2.5 font-medium">Actions</th>
+            )}
           </tr>
         </thead>
         <tbody className="divide-y divide-border bg-surface-raised">
@@ -77,6 +93,10 @@ export function DocumentsTable({
               STATUS_CLASS[statusKey] ??
               "bg-slate-50 text-ink-muted ring-slate-200";
             const selected = selectedDocumentId === doc.id;
+            const busy = busyDocumentId === doc.id;
+            const canRetry =
+              statusKey === "failed" || statusKey === "pending";
+            const err = statusKey === "failed" ? ingestError(doc) : null;
             return (
               <tr
                 key={doc.id}
@@ -94,6 +114,14 @@ export function DocumentsTable({
                       cited
                     </span>
                   )}
+                  {err && (
+                    <p
+                      className="mt-1 max-w-md text-xs font-normal text-status-failed line-clamp-2"
+                      title={err}
+                    >
+                      {err}
+                    </p>
+                  )}
                 </td>
                 <td className="px-4 py-2.5 text-ink-muted">{doc.mime_type}</td>
                 <td className="px-4 py-2.5">
@@ -107,6 +135,32 @@ export function DocumentsTable({
                 <td className="px-4 py-2.5 text-ink-muted">
                   {formatDate(doc.created_at)}
                 </td>
+                {showActions && (
+                  <td className="px-4 py-2.5">
+                    <div className="flex flex-wrap gap-2">
+                      {onReingest && canRetry && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onReingest(doc)}
+                          className="text-xs font-medium text-accent hover:underline disabled:opacity-50"
+                        >
+                          {busy ? "Working…" : "Retry ingest"}
+                        </button>
+                      )}
+                      {onDelete && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onDelete(doc)}
+                          className="text-xs font-medium text-status-failed hover:underline disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                )}
               </tr>
             );
           })}

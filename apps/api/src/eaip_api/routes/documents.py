@@ -110,35 +110,100 @@ async def upload_document(
             acl_principals=list(doc.acl_principals or ctx.principals),
             metadata={"filename": filename},
         )
-        use_temporal = bool(
-            settings.temporal_ingest and (settings.temporal_host or "").strip()
+        _schedule_async_ingest(
+            background_tasks=background_tasks,
+            service=service,
+            settings=settings,
+            ctx=ctx,
+            doc=doc,
+            job_id=job_id,
+            req=req,
+            filename=filename,
         )
-        if use_temporal:
-            from eaip_api.providers.workflow import get_workflow_provider
+    return UploadResponse(document=_document_out(doc), job_id=job_id)
 
-            provider = get_workflow_provider(settings)
-            background_tasks.add_task(
-                provider.start_workflow,
-                ctx,
-                "DocumentIngestWorkflow",
-                f"ingest:{doc.id}:{job_id}",
-                {
-                    "document_id": str(doc.id),
-                    "job_id": job_id,
-                    "s3_uri": doc.s3_uri,
-                    "mime_type": doc.mime_type,
-                    "acl_principals": list(doc.acl_principals or ctx.principals),
-                    "filename": filename,
-                },
-            )
-        else:
-            background_tasks.add_task(
-                service.process_ingest_job,
-                ctx,
-                document_id=doc.id,
-                job_id=job_id,
-                req=req,
-            )
+
+def _schedule_async_ingest(
+    *,
+    background_tasks: BackgroundTasks,
+    service: DocumentService,
+    settings: Settings,
+    ctx: TenantContext,
+    doc: Any,
+    job_id: str,
+    req: DocumentIngestRequest,
+    filename: str,
+) -> None:
+    use_temporal = bool(
+        settings.temporal_ingest and (settings.temporal_host or "").strip()
+    )
+    if use_temporal:
+        from eaip_api.providers.workflow import get_workflow_provider
+
+        provider = get_workflow_provider(settings)
+        background_tasks.add_task(
+            provider.start_workflow,
+            ctx,
+            "DocumentIngestWorkflow",
+            f"ingest:{doc.id}:{job_id}",
+            {
+                "document_id": str(doc.id),
+                "job_id": job_id,
+                "s3_uri": doc.s3_uri,
+                "mime_type": doc.mime_type,
+                "acl_principals": list(doc.acl_principals or ctx.principals),
+                "filename": filename,
+            },
+        )
+    else:
+        background_tasks.add_task(
+            service.process_ingest_job,
+            ctx,
+            document_id=doc.id,
+            job_id=job_id,
+            req=req,
+        )
+
+
+@router.post(
+    "/api/v1/documents/{document_id}/reingest",
+    response_model=UploadResponse,
+)
+async def reingest_document(
+    document_id: UUID,
+    background_tasks: BackgroundTasks,
+    ctx: TenantContext = Depends(get_tenant_context),
+    service: DocumentService = Depends(get_document_service),
+    settings: Settings = Depends(get_settings),
+) -> UploadResponse:
+    try:
+        doc, job_id, req = await service.prepare_reingest(ctx, document_id)
+    except LookupError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Document not found"
+        ) from None
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from None
+
+    filename = str((doc.metadata_ or {}).get("filename") or "upload.bin")
+    if settings.async_ingest:
+        await service.session.commit()
+        await apply_tenant_gucs(service.session, ctx)
+        _schedule_async_ingest(
+            background_tasks=background_tasks,
+            service=service,
+            settings=settings,
+            ctx=ctx,
+            doc=doc,
+            job_id=job_id,
+            req=req,
+            filename=filename,
+        )
+    else:
+        await service.provider.ingest_document(ctx, req)
+        await service.session.refresh(doc)
     return UploadResponse(document=_document_out(doc), job_id=job_id)
 
 

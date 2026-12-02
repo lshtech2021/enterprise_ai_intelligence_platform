@@ -23,6 +23,8 @@ function DocumentsPageInner() {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busyDocumentId, setBusyDocumentId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [excerpt, setExcerpt] = useState<CitationExcerpt | null>(null);
   const [excerptLoading, setExcerptLoading] = useState(false);
@@ -132,6 +134,43 @@ function DocumentsPageInner() {
     router.replace("/documents");
   }
 
+  async function handleDelete(doc: DocumentRecord) {
+    const status = (doc.status || "").toLowerCase();
+    const msg =
+      status === "ready"
+        ? `Delete “${doc.title}”? This removes the file and its indexed chunks.`
+        : `Delete “${doc.title}”?`;
+    if (!window.confirm(msg)) return;
+    setBusyDocumentId(doc.id);
+    setActionError(null);
+    try {
+      await api.deleteDocument(doc.id);
+      if (selectedDocId === doc.id) clearCitation();
+      await load();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to delete document",
+      );
+    } finally {
+      setBusyDocumentId(null);
+    }
+  }
+
+  async function handleReingest(doc: DocumentRecord) {
+    setBusyDocumentId(doc.id);
+    setActionError(null);
+    try {
+      await api.reingestDocument(doc.id);
+      await load();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to re-ingest document",
+      );
+    } finally {
+      setBusyDocumentId(null);
+    }
+  }
+
   const showCitation =
     Boolean(selectedDocId) &&
     (excerptLoading || excerptError || excerpt || fallbackQuote);
@@ -170,11 +209,19 @@ function DocumentsPageInner() {
       >
         Ingestion status
       </SectionLabel>
+      {actionError && (
+        <p className="text-sm text-status-failed" role="alert">
+          {actionError}
+        </p>
+      )}
       <DocumentsTable
         documents={documents}
         loading={loading}
         error={error}
         selectedDocumentId={selectedDocId}
+        busyDocumentId={busyDocumentId}
+        onDelete={handleDelete}
+        onReingest={handleReingest}
       />
     </div>
   );
