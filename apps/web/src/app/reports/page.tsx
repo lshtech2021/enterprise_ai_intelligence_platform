@@ -3,31 +3,55 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ResearchReport } from "@/lib/api";
+import { useAuth } from "@/components/DevAuthProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { ResearchReportView } from "@/components/ResearchReportView";
 
-const REPORTS_KEY = "eaip.saved_reports";
-
 export default function ReportsPage() {
+  const { api } = useAuth();
   const [reports, setReports] = useState<ResearchReport[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(REPORTS_KEY);
-      setReports(raw ? (JSON.parse(raw) as ResearchReport[]) : []);
-    } catch {
-      setReports([]);
-    }
-  }, []);
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const rows = await api.listReports();
+        if (!cancelled) setReports(rows);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load reports");
+          setReports([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Reports"
-        description="Recent research reports from the Dashboard agent (stored locally in this browser)."
+        description="Research reports for this workspace, stored in PostgreSQL (and optionally SeaweedFS)."
       />
 
-      {reports.length === 0 ? (
+      {loading && (
+        <p className="text-sm text-ink-muted">Loading reports…</p>
+      )}
+      {error && (
+        <p className="text-sm text-status-failed" role="alert">
+          {error}
+        </p>
+      )}
+
+      {!loading && !error && reports.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border bg-surface-raised/60 px-6 py-14 text-center">
           <p className="text-sm text-ink-muted">
             No saved reports yet.{" "}

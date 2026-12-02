@@ -7,22 +7,6 @@ import { ResearchReportView } from "./ResearchReportView";
 import { SectionLabel } from "./SectionLabel";
 import type { ResearchReport, SelectedCitation } from "@/lib/api";
 
-const REPORTS_KEY = "eaip.saved_reports";
-
-function persistReport(report: ResearchReport) {
-  try {
-    const raw = localStorage.getItem(REPORTS_KEY);
-    const prev: ResearchReport[] = raw ? JSON.parse(raw) : [];
-    const next = [
-      { ...report, created_at: new Date().toISOString() },
-      ...prev.filter((r) => r.id !== report.id),
-    ].slice(0, 20);
-    localStorage.setItem(REPORTS_KEY, JSON.stringify(next));
-  } catch {
-    /* ignore storage errors */
-  }
-}
-
 export function ResearchWorkspace() {
   const { api } = useAuth();
   const [question, setQuestion] = useState("");
@@ -49,7 +33,6 @@ export function ResearchWorkspace() {
     try {
       const result = await api.research(q);
       setReport(result);
-      persistReport(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Research request failed");
     } finally {

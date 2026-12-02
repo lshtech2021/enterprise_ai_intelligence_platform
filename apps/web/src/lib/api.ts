@@ -267,6 +267,30 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       return normalizeReport(data, question);
     },
 
+    async listReports(): Promise<ResearchReport[]> {
+      const res = await fetch(`${base}/api/v1/agent/reports`, {
+        method: "GET",
+        headers: buildHeaders(opts),
+        cache: "no-store",
+      });
+      if (!res.ok) throw await parseError(res);
+      const rows = (await res.json()) as Array<Record<string, unknown>>;
+      return rows.map((row) => {
+        const normalized = normalizeReport(
+          {
+            report_id: row.id,
+            report: row.report,
+            s3_uri: row.s3_uri,
+          },
+          String(row.question ?? ""),
+        );
+        return {
+          ...normalized,
+          created_at: row.created_at ? String(row.created_at) : undefined,
+        };
+      });
+    },
+
     async mintEmbedToken(dashboardId: string): Promise<EmbedSession> {
       const res = await fetch(
         `${base}/api/v1/analytics/dashboards/${encodeURIComponent(dashboardId)}/embed-token`,

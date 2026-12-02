@@ -6,6 +6,7 @@ from eaip_api.db.models import (
     Document,
     DocumentChunk,
     DocumentPage,
+    ResearchReport,
     Tenant,
     Workspace,
 )
@@ -17,6 +18,7 @@ __all__ = [
     "Document",
     "DocumentChunk",
     "DocumentPage",
+    "ResearchReport",
     "Tenant",
     "Workspace",
     "get_db",
