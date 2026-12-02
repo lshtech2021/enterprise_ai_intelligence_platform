@@ -86,6 +86,14 @@ export type EmbedSession = {
 export type ApiClientOptions = {
   identity?: DevAuthIdentity | null;
   bearerToken?: string | null;
+  /** When using OIDC, send selected workspace as header override. */
+  workspaceIdOverride?: string | null;
+};
+
+export type WorkspaceRecord = {
+  id: string;
+  name: string;
+  tenant_id: string;
 };
 
 function buildHeaders(
@@ -99,6 +107,9 @@ function buildHeaders(
   }
   if (opts.bearerToken) {
     headers.set("Authorization", `Bearer ${opts.bearerToken}`);
+    if (opts.workspaceIdOverride) {
+      headers.set("X-Workspace-Id", opts.workspaceIdOverride);
+    }
   } else if (isDevAuthEnabled() && opts.identity) {
     const dev = buildDevAuthHeaders(opts.identity);
     for (const [k, v] of Object.entries(dev)) {
@@ -161,6 +172,16 @@ export function createApiClient(opts: ApiClientOptions = {}) {
 
   return {
     baseUrl: base,
+
+    async listWorkspaces(): Promise<WorkspaceRecord[]> {
+      const res = await fetch(`${base}/api/v1/workspaces`, {
+        method: "GET",
+        headers: buildHeaders(opts),
+        cache: "no-store",
+      });
+      if (!res.ok) throw await parseError(res);
+      return res.json();
+    },
 
     async listDocuments(): Promise<DocumentRecord[]> {
       const res = await fetch(`${base}/api/v1/documents`, {

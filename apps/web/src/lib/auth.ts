@@ -1,6 +1,6 @@
 /**
  * Auth helpers for EAIP web.
- * Dev mode uses bearer-less identity headers instead of Keycloak.
+ * DevAuth is opt-in via NEXT_PUBLIC_DEV_AUTH=1; otherwise use Keycloak OIDC PKCE.
  */
 
 export type Workspace = {
@@ -20,10 +20,10 @@ export const MOCK_WORKSPACES: Workspace[] = [
   { id: "00000000-0000-4000-8000-0000000000a2", name: "Finance" },
 ];
 
+/** DevAuth only when explicitly enabled (never the silent default). */
 export function isDevAuthEnabled(): boolean {
-  const flag = process.env.NEXT_PUBLIC_DEV_AUTH;
-  // Default true for local when unset
-  return flag === undefined || flag === "" || flag === "1" || flag === "true";
+  const flag = (process.env.NEXT_PUBLIC_DEV_AUTH || "").trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "yes" || flag === "on";
 }
 
 export function defaultDevIdentity(workspaceId?: string): DevAuthIdentity {
@@ -50,4 +50,15 @@ export function buildDevAuthHeaders(identity: DevAuthIdentity): HeadersInit {
     "X-User-Id": identity.userId,
     "X-Principals": identity.principals.join(","),
   };
+}
+
+export function keycloakIssuer(): string {
+  return (
+    process.env.NEXT_PUBLIC_KEYCLOAK_ISSUER ||
+    "http://localhost:8080/realms/eaip"
+  ).replace(/\/$/, "");
+}
+
+export function keycloakClientId(): string {
+  return process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID || "eaip-web";
 }

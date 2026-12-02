@@ -13,7 +13,7 @@ const NAV = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { enabled, identity } = useAuth();
+  const { mode, identity, login, logout } = useAuth();
   const wide = pathname.startsWith("/dashboard");
 
   return (
@@ -53,13 +53,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </nav>
             </div>
             <div className="flex items-center gap-3 shrink-0">
-              {enabled && (
+              {mode === "dev" && (
                 <span
                   className="hidden md:inline rounded-full bg-surface-muted px-2 py-0.5 text-[11px] uppercase tracking-wide text-ink-subtle"
                   title={`User ${identity.userId}`}
                 >
                   Dev auth
                 </span>
+              )}
+              {mode === "anonymous" && (
+                <button
+                  type="button"
+                  onClick={() => void login()}
+                  className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+                >
+                  Sign in
+                </button>
+              )}
+              {mode === "oidc" && (
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-muted hover:text-ink"
+                >
+                  Sign out
+                </button>
               )}
               <WorkspaceSwitcher />
             </div>
