@@ -2,6 +2,10 @@
 
 import os
 
+# Compose supplies this; Superset reads config from this module, not directly
+# from arbitrary environment variables.
+SQLALCHEMY_DATABASE_URI = os.environ["SQLALCHEMY_DATABASE_URI"]
+
 FEATURE_FLAGS = {
     "EMBEDDED_SUPERSET": True,
     "ALERT_REPORTS": True,

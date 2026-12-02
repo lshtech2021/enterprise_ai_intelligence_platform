@@ -1,5 +1,19 @@
 # Superset KPI dashboard bootstrap (BI-01)
 
+## Metadata database
+
+Compose builds the image from `deploy/superset/Dockerfile` (the upstream image
+does not include a PostgreSQL driver) and mounts `superset_config.py`, which
+reads `SQLALCHEMY_DATABASE_URI` from the container environment. Initialize the
+PostgreSQL metadata schema once:
+
+```bash
+cd deploy/docker
+docker compose -f docker-compose.yml --env-file .env build superset
+docker compose -f docker-compose.yml --env-file .env run --rm superset superset db upgrade
+docker compose -f docker-compose.yml --env-file .env run --rm superset superset init
+```
+
 Curated analytics views live in `eaip_core` schema `analytics` (see Alembic
 `002_analytics_views` and `deploy/docker/postgres/analytics-seed.sql`).
 

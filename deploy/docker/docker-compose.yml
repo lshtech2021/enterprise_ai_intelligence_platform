@@ -164,7 +164,10 @@ services:
   # ---------------------------------------------------------------------------
   # Config is mounted from ../superset (deploy/superset/superset_config.py).
   superset:
-    image: apache/superset:latest
+    build:
+      context: ../superset
+      dockerfile: Dockerfile
+    image: eaip-superset:local
     restart: unless-stopped
     environment:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?required}
@@ -198,7 +201,10 @@ services:
       POSTGRES_USER: ${TEMPORAL_DB_USER:-temporal}
       POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:-temporal}
       POSTGRES_SEEDS: postgres
-      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+      # postgres/init-dbs.sh creates both databases; the temporal role is not a
+      # superuser and must not attempt CREATE DATABASE during auto-setup.
+      SKIP_DB_CREATE: "true"
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/docker.yaml
     depends_on:
       postgres:
         condition: service_healthy
