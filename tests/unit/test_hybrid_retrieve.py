@@ -1,6 +1,6 @@
 """Hybrid vector + BM25 retrieve with RRF and document filters."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -106,6 +106,71 @@ async def test_hybrid_retrieve_rrf_ranks_bm25_hit_high() -> None:
     hits = await provider.retrieve(_ctx(), "Services 123,301 net sales", top_k=2)
     assert hits
     assert hits[0].chunk_id == table_id
+
+
+@pytest.mark.asyncio
+async def test_hybrid_retrieve_rerank_can_promote_low_rrf_chunk() -> None:
+    doc_id = uuid4()
+    low_rrf_id = uuid4()
+    high_rrf_id = uuid4()
+    vector_rows = [
+        {
+            "document_id": doc_id,
+            "chunk_id": high_rrf_id,
+            "document_title": "10-K",
+            "page_number": 1,
+            "section_path": "A",
+            "content": "high rrf filler",
+            "score": 0.9,
+        },
+        {
+            "document_id": doc_id,
+            "chunk_id": low_rrf_id,
+            "document_title": "10-K",
+            "page_number": 2,
+            "section_path": "B",
+            "content": "exact answer the reranker prefers",
+            "score": 0.2,
+        },
+    ]
+    bm25_rows = [
+        {
+            "document_id": doc_id,
+            "chunk_id": high_rrf_id,
+            "document_title": "10-K",
+            "page_number": 1,
+            "section_path": "A",
+            "content": "high rrf filler",
+            "score": 0.9,
+        },
+        {
+            "document_id": doc_id,
+            "chunk_id": low_rrf_id,
+            "document_title": "10-K",
+            "page_number": 2,
+            "section_path": "B",
+            "content": "exact answer the reranker prefers",
+            "score": 0.1,
+        },
+    ]
+    session = MagicMock()
+    session.execute = AsyncMock(side_effect=[_Result(vector_rows), _Result(bm25_rows)])
+    settings = Settings(
+        rerank_enabled=True,
+        rerank_candidates=10,
+        llm_api_key="test-key",
+    )
+    provider = DoclingPgVectorProvider(session, settings=settings, storage=MagicMock())
+    provider._embed_texts = AsyncMock(return_value=[[0.1] * 8])  # type: ignore[method-assign]
+
+    with patch(
+        "eaip_api.providers.docling_pgvector.rerank_documents",
+        new=AsyncMock(return_value=[(1, 0.99), (0, 0.1)]),
+    ):
+        hits = await provider.retrieve(_ctx(), "exact answer", top_k=1)
+
+    assert hits[0].chunk_id == low_rrf_id
+    assert hits[0].score == pytest.approx(0.99)
 
 
 @pytest.mark.asyncio

@@ -114,6 +114,12 @@ what is stored in `document_chunks`. After deploying ingest/retrieve upgrades,
 large SEC HTM filings) so embeddings and `tsvector` match the new chunker.
 Offline raw-HTML fallback is refused for `.htm`/`.html` — Docling must succeed.
 
+Optional post-RRF cross-encoder: set `RERANK_ENABLED=1`, configure
+`RERANK_MODEL` (default `rerank-english-v3.0` via LiteLLM/Cohere), and provide
+`COHERE_API_KEY` (or `RERANK_API_*`). Retrieve always emits a structured
+`rag.retrieve` log line with stage timings; with Langfuse keys set, the same
+pipeline appears as a `rag.retrieve` trace (embed / vector / bm25 / rrf / rerank).
+
 ### Edge trust boundary (optional)
 
 ```bash
@@ -156,7 +162,7 @@ Optional extras: `pip install -e ".[observability,workflow]"`.
 | SEC-01 | OIDC + header auth; `SET LOCAL` tenant session |
 | INGEST-01 | DocumentService + DoclingPgVectorProvider |
 | EVAL-01 | 35-question golden eval (citation + ACL leak, incl. 10-K-style) |
-| OBS-01 | Langfuse eval/LLM traces + Ragas heuristic P/R (optional LLM faithfulness) |
+| OBS-01 | Langfuse eval/LLM + `rag.retrieve` traces + Ragas heuristic P/R (optional LLM faithfulness) |
 | WF-01 | Temporal DocumentIngestWorkflow + worker; in-memory fallback |
 | UI-01 | Next.js auth, workspaces, uploader, status table |
 | AGENT-01 | ResearchReportGraph via LiteLLM (fake mode supported) |

@@ -6,6 +6,7 @@ from eaip_api.observability.langfuse_client import (
     record_eval_score,
     reset_langfuse_client,
     trace_llm_generation,
+    trace_rag_retrieve,
 )
 from eaip_api.observability.ragas_metrics import (
     RetrievalMetricResult,
@@ -22,4 +23,5 @@ __all__ = [
     "record_eval_score",
     "reset_langfuse_client",
     "trace_llm_generation",
+    "trace_rag_retrieve",
 ]

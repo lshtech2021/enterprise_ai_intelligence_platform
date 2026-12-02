@@ -13,6 +13,12 @@ model_list:
       model: openai/text-embedding-3-small
       api_key: os.environ/OPENAI_API_KEY
 
+  # Optional: enable with RERANK_ENABLED=1 and COHERE_API_KEY in the LiteLLM env.
+  - model_name: rerank-english-v3.0
+    litellm_params:
+      model: cohere/rerank-english-v3.0
+      api_key: os.environ/COHERE_API_KEY
+
 litellm_settings:
   drop_params: true
   set_verbose: false

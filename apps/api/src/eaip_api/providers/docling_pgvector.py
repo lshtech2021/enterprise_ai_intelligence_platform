@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -13,9 +15,11 @@ from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eaip_api.db.models import Document, DocumentChunk, DocumentPage
+from eaip_api.observability.langfuse_client import trace_rag_retrieve
 from eaip_api.providers.acl import build_retrieve_filter_clause
 from eaip_api.providers.chunking import TextChunk, chunk_text
 from eaip_api.providers.embeddings import embed_texts
+from eaip_api.providers.rerank import rerank_documents
 from eaip_api.providers.rrf import reciprocal_rank_fusion
 from eaip_api.settings import Settings, get_settings
 from eaip_api.storage.s3 import S3Storage
@@ -109,6 +113,8 @@ class DoclingPgVectorProvider:
         top_k: int = 10,
         filters: dict[str, Any] | None = None,
     ) -> list[CitationChunk]:
+        t0 = time.perf_counter()
+        stages: dict[str, Any] = {}
         where_sql, params = build_retrieve_filter_clause(ctx, alias="c")
         where_sql, params = _with_document_filter(where_sql, params, filters)
 
@@ -118,15 +124,25 @@ class DoclingPgVectorProvider:
         )
 
         query_embedding: list[float] | None = None
+        t_embed = time.perf_counter()
         try:
             query_embedding = (await self._embed_texts([query]))[0]
+            stages["embed"] = {
+                "duration_ms": round((time.perf_counter() - t_embed) * 1000, 2),
+                "ok": True,
+            }
         except Exception:
             logger.warning(
                 "Query embedding failed; falling back to BM25/tsvector only",
                 exc_info=True,
             )
+            stages["embed"] = {
+                "duration_ms": round((time.perf_counter() - t_embed) * 1000, 2),
+                "ok": False,
+            }
 
         vector_rows: list[dict[str, Any]] = []
+        t_vector = time.perf_counter()
         if query_embedding is not None:
             emb_literal = _vector_literal(query_embedding)
             vector_sql = text(
@@ -152,7 +168,12 @@ class DoclingPgVectorProvider:
                 {**params, "qemb": emb_literal, "limit": candidate_limit},
             )
             vector_rows = [dict(row) for row in vector_result.mappings().all()]
+        stages["vector"] = {
+            "duration_ms": round((time.perf_counter() - t_vector) * 1000, 2),
+            "candidates": len(vector_rows),
+        }
 
+        t_bm25 = time.perf_counter()
         bm25_sql = text(
             f"""
             SELECT
@@ -175,6 +196,10 @@ class DoclingPgVectorProvider:
             {**params, "query": query, "limit": candidate_limit},
         )
         bm25_rows = [dict(row) for row in bm25_result.mappings().all()]
+        stages["bm25"] = {
+            "duration_ms": round((time.perf_counter() - t_bm25) * 1000, 2),
+            "candidates": len(bm25_rows),
+        }
 
         by_id: dict[str, dict[str, Any]] = {}
         for row in vector_rows + bm25_rows:
@@ -182,6 +207,7 @@ class DoclingPgVectorProvider:
             if cid not in by_id:
                 by_id[cid] = row
 
+        t_rrf = time.perf_counter()
         if query_embedding is None:
             ranked_ids = [str(r["chunk_id"]) for r in bm25_rows]
             fused = [(cid, float(by_id[cid].get("score") or 0.0)) for cid in ranked_ids]
@@ -193,9 +219,45 @@ class DoclingPgVectorProvider:
                 ],
                 k=self.settings.retrieve_rrf_k,
             )
+        stages["rrf"] = {
+            "duration_ms": round((time.perf_counter() - t_rrf) * 1000, 2),
+            "candidates": len(fused),
+        }
+
+        pool_n = max(top_k, self.settings.rerank_candidates)
+        pool = fused[:pool_n]
+        ranked = pool
+        rerank_applied = False
+        rerank_fallback: str | None = None
+
+        t_rerank = time.perf_counter()
+        if self.settings.rerank_enabled and pool:
+            docs = [str(by_id[cid].get("content") or "") for cid, _ in pool]
+            reranked = await rerank_documents(
+                query,
+                docs,
+                top_n=top_k,
+                settings=self.settings,
+            )
+            if reranked is None:
+                rerank_fallback = "error_or_disabled"
+            else:
+                rerank_applied = True
+                ranked = []
+                for idx, score in reranked:
+                    cid, _prev = pool[idx]
+                    ranked.append((cid, float(score)))
+        stages["rerank"] = {
+            "duration_ms": round((time.perf_counter() - t_rerank) * 1000, 2),
+            "enabled": self.settings.rerank_enabled,
+            "applied": rerank_applied,
+            "fallback": rerank_fallback,
+            "model": self.settings.rerank_model if self.settings.rerank_enabled else None,
+            "candidates_in": len(pool),
+        }
 
         out: list[CitationChunk] = []
-        for chunk_id, score in fused[:top_k]:
+        for chunk_id, score in ranked[:top_k]:
             row = by_id[chunk_id]
             out.append(
                 CitationChunk(
@@ -208,6 +270,48 @@ class DoclingPgVectorProvider:
                     score=float(score),
                 )
             )
+
+        total_ms = round((time.perf_counter() - t0) * 1000, 2)
+        stages["total"] = {
+            "duration_ms": total_ms,
+            "returned": len(out),
+            "top_k": top_k,
+        }
+        log_payload = {
+            "event": "rag.retrieve",
+            "trace_id": ctx.trace_id,
+            "tenant_id": str(ctx.tenant_id),
+            "workspace_id": str(ctx.workspace_id),
+            "top_k": top_k,
+            "rerank_enabled": self.settings.rerank_enabled,
+            "rerank_applied": rerank_applied,
+            "hits": len(out),
+            "stages": stages,
+        }
+        logger.info("%s", json.dumps(log_payload, default=str))
+        trace_rag_retrieve(
+            user_id=ctx.user_id,
+            trace_id=ctx.trace_id,
+            metadata={
+                "tenant_id": str(ctx.tenant_id),
+                "workspace_id": str(ctx.workspace_id),
+                "top_k": top_k,
+                "rerank_enabled": self.settings.rerank_enabled,
+                "rerank_applied": rerank_applied,
+                "rerank_model": self.settings.rerank_model,
+            },
+            stages=stages,
+            input_query=query,
+            output_hits=[
+                {
+                    "chunk_id": str(c.chunk_id),
+                    "document_id": str(c.document_id),
+                    "score": c.score,
+                    "page_number": c.page_number,
+                }
+                for c in out
+            ],
+        )
         return out
 
     async def delete_document(self, ctx: TenantContext, document_id: UUID) -> None:

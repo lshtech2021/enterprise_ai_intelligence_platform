@@ -93,6 +93,47 @@ def trace_llm_generation(
         logger.debug("Langfuse generation trace failed", exc_info=True)
 
 
+def trace_rag_retrieve(
+    *,
+    name: str = "rag.retrieve",
+    user_id: str | None,
+    trace_id: str | None,
+    metadata: dict[str, Any] | None,
+    stages: dict[str, Any],
+    input_query: str,
+    output_hits: list[dict[str, Any]],
+) -> None:
+    """Record hybrid retrieve (+ optional rerank) stage timings in Langfuse."""
+    client = get_langfuse()
+    if client is None:
+        return
+    try:
+        meta = dict(metadata or {})
+        meta["stages"] = stages
+        kwargs: dict[str, Any] = {
+            "name": name,
+            "user_id": user_id,
+            "metadata": meta,
+            "input": {"query": input_query},
+            "output": output_hits,
+        }
+        if trace_id:
+            kwargs["id"] = trace_id
+        trace = client.trace(**kwargs)
+        for stage_name, stage_meta in stages.items():
+            if not isinstance(stage_meta, dict):
+                continue
+            span = trace.span(
+                name=f"rag.{stage_name}",
+                metadata=stage_meta,
+            )
+            if hasattr(span, "end"):
+                span.end()
+        client.flush()
+    except Exception:
+        logger.debug("Langfuse RAG retrieve trace failed", exc_info=True)
+
+
 def reset_langfuse_client() -> None:
     """Test helper to clear cached client."""
     global _client, _init_attempted

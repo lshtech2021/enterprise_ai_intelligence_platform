@@ -96,6 +96,35 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("RETRIEVE_RRF_K", "retrieve_rrf_k"),
     )
 
+    # Cross-encoder rerank after RRF (Cohere/LiteLLM /v1/rerank). Off by default.
+    rerank_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("RERANK_ENABLED", "rerank_enabled"),
+    )
+    rerank_model: str = Field(
+        default="rerank-english-v3.0",
+        validation_alias=AliasChoices("RERANK_MODEL", "rerank_model"),
+    )
+    rerank_api_base: str = Field(
+        default="",
+        validation_alias=AliasChoices("RERANK_API_BASE", "rerank_api_base"),
+    )
+    rerank_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("RERANK_API_KEY", "rerank_api_key"),
+    )
+    rerank_candidates: int = Field(
+        default=20,
+        validation_alias=AliasChoices("RERANK_CANDIDATES", "rerank_candidates"),
+    )
+    rerank_timeout_seconds: float = Field(
+        default=15.0,
+        validation_alias=AliasChoices(
+            "RERANK_TIMEOUT_SECONDS",
+            "rerank_timeout_seconds",
+        ),
+    )
+
     # LLM — OpenAI-compatible custom endpoint (LiteLLM, Azure, vendor proxy, …)
     llm_api_base: str = Field(
         default="http://localhost:4000",
@@ -251,6 +280,20 @@ class Settings(BaseSettings):
             raise ValueError("retrieve_candidate_multiplier must be positive")
         return value
 
+    @field_validator("rerank_candidates")
+    @classmethod
+    def _rerank_candidates_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("rerank_candidates must be positive")
+        return value
+
+    @field_validator("rerank_timeout_seconds")
+    @classmethod
+    def _rerank_timeout_positive(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("rerank_timeout_seconds must be positive")
+        return value
+
     @property
     def resolved_embedding_api_base(self) -> str:
         return (self.embedding_api_base or self.llm_api_base).strip()
@@ -258,6 +301,14 @@ class Settings(BaseSettings):
     @property
     def resolved_embedding_api_key(self) -> str:
         return (self.embedding_api_key or self.llm_api_key).strip()
+
+    @property
+    def resolved_rerank_api_base(self) -> str:
+        return (self.rerank_api_base or self.llm_api_base).strip()
+
+    @property
+    def resolved_rerank_api_key(self) -> str:
+        return (self.rerank_api_key or self.llm_api_key).strip()
 
     # Back-compat aliases used by older call sites / tests
     @property
