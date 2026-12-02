@@ -14,12 +14,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from eaip_api.db.models import Document, DocumentChunk, DocumentPage
 from eaip_api.providers.acl import build_retrieve_filter_clause
-from eaip_api.providers.chunking import chunk_text
+from eaip_api.providers.chunking import TextChunk, chunk_text
 from eaip_api.providers.embeddings import embed_texts
+from eaip_api.providers.rrf import reciprocal_rank_fusion
 from eaip_api.settings import Settings, get_settings
 from eaip_api.storage.s3 import S3Storage
 
 logger = logging.getLogger(__name__)
+
+
+def _is_html_request(req: DocumentIngestRequest) -> bool:
+    mime = (req.mime_type or "").lower()
+    if "html" in mime:
+        return True
+    name = str(req.metadata.get("filename") or req.s3_uri or "").lower()
+    return name.endswith(".htm") or name.endswith(".html")
+
+
+def _with_document_filter(
+    where_sql: str,
+    params: dict[str, object],
+    filters: dict[str, Any] | None,
+) -> tuple[str, dict[str, object]]:
+    if not filters:
+        return where_sql, params
+    document_id = filters.get("document_id")
+    if document_id is None:
+        return where_sql, params
+    params = {**params, "document_id": str(document_id)}
+    return f"{where_sql} AND c.document_id = CAST(:document_id AS uuid)", params
 
 
 class DoclingPgVectorProvider:
@@ -50,13 +73,23 @@ class DoclingPgVectorProvider:
         await self.session.flush()
 
         try:
-            markdown = await self._extract_markdown(req)
+            markdown, parser = await self._extract_markdown(req)
+            meta = dict(doc.metadata_ or {})
+            meta["ingest_parser"] = parser
+            doc.metadata_ = meta
+
             pages = self._pages_from_markdown(markdown)
             await self._replace_pages(ctx, req.document_id, pages)
 
-            chunks = chunk_text(markdown)
-            embeddings = await self._embed_texts([c.content for c in chunks])
-            await self._replace_chunks(ctx, req, chunks, embeddings)
+            chunks = chunk_text(
+                markdown,
+                chunk_size=self.settings.chunk_size,
+                overlap=self.settings.chunk_overlap,
+            )
+            # Prefix section path into stored content for embedding + BM25 signal.
+            stored = [_store_chunk(c) for c in chunks]
+            embeddings = await self._embed_texts([c.content for c in stored])
+            await self._replace_chunks(ctx, req, stored, embeddings)
 
             doc.status = "ready"
             await self.session.flush()
@@ -76,18 +109,27 @@ class DoclingPgVectorProvider:
         top_k: int = 10,
         filters: dict[str, Any] | None = None,
     ) -> list[CitationChunk]:
-        _ = filters  # reserved for future metadata filters
         where_sql, params = build_retrieve_filter_clause(ctx, alias="c")
+        where_sql, params = _with_document_filter(where_sql, params, filters)
+
+        candidate_limit = max(
+            top_k * self.settings.retrieve_candidate_multiplier,
+            24,
+        )
 
         query_embedding: list[float] | None = None
         try:
             query_embedding = (await self._embed_texts([query]))[0]
         except Exception:
-            logger.warning("Query embedding failed; falling back to BM25/tsvector", exc_info=True)
+            logger.warning(
+                "Query embedding failed; falling back to BM25/tsvector only",
+                exc_info=True,
+            )
 
+        vector_rows: list[dict[str, Any]] = []
         if query_embedding is not None:
             emb_literal = _vector_literal(query_embedding)
-            sql = text(
+            vector_sql = text(
                 f"""
                 SELECT
                     c.document_id,
@@ -102,49 +144,71 @@ class DoclingPgVectorProvider:
                 WHERE {where_sql}
                   AND c.embedding IS NOT NULL
                 ORDER BY c.embedding <=> CAST(:qemb AS vector)
-                LIMIT :top_k
+                LIMIT :limit
                 """
             )
-            result = await self.session.execute(
-                sql,
-                {**params, "qemb": emb_literal, "top_k": top_k},
+            vector_result = await self.session.execute(
+                vector_sql,
+                {**params, "qemb": emb_literal, "limit": candidate_limit},
             )
+            vector_rows = [dict(row) for row in vector_result.mappings().all()]
+
+        bm25_sql = text(
+            f"""
+            SELECT
+                c.document_id,
+                c.chunk_id,
+                d.title AS document_title,
+                c.page_number,
+                c.section_path,
+                c.content,
+                ts_rank(c.content_tsv, plainto_tsquery('english', :query)) AS score
+            FROM document_chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE {where_sql}
+            ORDER BY ts_rank(c.content_tsv, plainto_tsquery('english', :query)) DESC
+            LIMIT :limit
+            """
+        )
+        bm25_result = await self.session.execute(
+            bm25_sql,
+            {**params, "query": query, "limit": candidate_limit},
+        )
+        bm25_rows = [dict(row) for row in bm25_result.mappings().all()]
+
+        by_id: dict[str, dict[str, Any]] = {}
+        for row in vector_rows + bm25_rows:
+            cid = str(row["chunk_id"])
+            if cid not in by_id:
+                by_id[cid] = row
+
+        if query_embedding is None:
+            ranked_ids = [str(r["chunk_id"]) for r in bm25_rows]
+            fused = [(cid, float(by_id[cid].get("score") or 0.0)) for cid in ranked_ids]
         else:
-            sql = text(
-                f"""
-                SELECT
-                    c.document_id,
-                    c.chunk_id,
-                    d.title AS document_title,
-                    c.page_number,
-                    c.section_path,
-                    c.content,
-                    ts_rank(c.content_tsv, plainto_tsquery('english', :query)) AS score
-                FROM document_chunks c
-                JOIN documents d ON d.id = c.document_id
-                WHERE {where_sql}
-                ORDER BY ts_rank(c.content_tsv, plainto_tsquery('english', :query)) DESC
-                LIMIT :top_k
-                """
-            )
-            result = await self.session.execute(
-                sql,
-                {**params, "query": query, "top_k": top_k},
+            fused = reciprocal_rank_fusion(
+                [
+                    [str(r["chunk_id"]) for r in vector_rows],
+                    [str(r["chunk_id"]) for r in bm25_rows],
+                ],
+                k=self.settings.retrieve_rrf_k,
             )
 
-        rows = result.mappings().all()
-        return [
-            CitationChunk(
-                document_id=UUID(str(row["document_id"])),
-                chunk_id=UUID(str(row["chunk_id"])),
-                document_title=row["document_title"],
-                page_number=row["page_number"],
-                section_path=row["section_path"],
-                content=row["content"],
-                score=float(row["score"] or 0.0),
+        out: list[CitationChunk] = []
+        for chunk_id, score in fused[:top_k]:
+            row = by_id[chunk_id]
+            out.append(
+                CitationChunk(
+                    document_id=UUID(str(row["document_id"])),
+                    chunk_id=UUID(str(row["chunk_id"])),
+                    document_title=row["document_title"],
+                    page_number=row["page_number"],
+                    section_path=row["section_path"],
+                    content=row["content"],
+                    score=float(score),
+                )
             )
-            for row in rows
-        ]
+        return out
 
     async def delete_document(self, ctx: TenantContext, document_id: UUID) -> None:
         doc = await self.session.get(Document, document_id)
@@ -168,14 +232,20 @@ class DoclingPgVectorProvider:
         await self.session.execute(delete(Document).where(Document.id == document_id))
         await self.session.flush()
 
-    async def _extract_markdown(self, req: DocumentIngestRequest) -> str:
+    async def _extract_markdown(self, req: DocumentIngestRequest) -> tuple[str, str]:
         markdown = await self._try_docling(req)
         if markdown is not None:
-            return markdown
-        return self._offline_parse(req)
+            return markdown, "docling"
+        if _is_html_request(req):
+            raise RuntimeError(
+                "Docling conversion required for HTML/HTM filings; "
+                "refusing raw XBRL/HTML offline fallback"
+            )
+        return self._offline_parse(req), "offline"
 
     async def _try_docling(self, req: DocumentIngestRequest) -> str | None:
         base = self.settings.docling_base_url.rstrip("/")
+        convert_timeout = float(self.settings.docling_timeout_seconds)
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 # Probe availability; if unreachable, offline mode.
@@ -186,7 +256,9 @@ class DoclingPgVectorProvider:
                 payload_bytes = self.storage.get_bytes(key)
                 files = {"files": (key.split("/")[-1], payload_bytes, req.mime_type)}
                 response = await client.post(
-                    f"{base}/v1/convert/file", files=files, timeout=120.0
+                    f"{base}/v1/convert/file",
+                    files=files,
+                    timeout=convert_timeout,
                 )
                 if response.status_code >= 400:
                     logger.info("docling-serve convert failed: %s", response.status_code)
@@ -241,7 +313,7 @@ class DoclingPgVectorProvider:
         self,
         ctx: TenantContext,
         req: DocumentIngestRequest,
-        chunks: list[Any],
+        chunks: list[TextChunk],
         embeddings: list[list[float]],
     ) -> None:
         await self.session.execute(
@@ -278,7 +350,7 @@ class DoclingPgVectorProvider:
                     "workspace_id": str(ctx.workspace_id),
                     "chunk_id": str(chunk_uuid),
                     "page_number": chunk.page_number,
-                    "section_path": None,
+                    "section_path": chunk.section_path,
                     "content": chunk.content,
                     "embedding": emb_literal,
                     "acl_principals": req.acl_principals,
@@ -288,6 +360,20 @@ class DoclingPgVectorProvider:
 
     async def _embed_texts(self, texts: list[str]) -> list[list[float]]:
         return await embed_texts(texts, settings=self.settings)
+
+
+def _store_chunk(chunk: TextChunk) -> TextChunk:
+    """Persist section_path both as a column and as an embedding/BM25 prefix."""
+    content = chunk.content
+    if chunk.section_path:
+        prefix = f"[{chunk.section_path}]\n"
+        if not content.startswith(prefix):
+            content = prefix + content
+    return TextChunk(
+        content=content,
+        page_number=chunk.page_number,
+        section_path=chunk.section_path,
+    )
 
 
 def _vector_literal(values: list[float]) -> str:

@@ -9,11 +9,14 @@ from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
 
+from eaip_agent.cite_text import citation_quote_from_content
 from eaip_agent.llm import chat_completion, should_use_fake_llm
 from eaip_domain.context import TenantContext
 from eaip_integration.knowledge import CitationChunk, KnowledgeProvider
 
 logger = logging.getLogger(__name__)
+
+EVIDENCE_CONTENT_MAX = 1500
 
 
 class ResearchReportState(TypedDict, total=False):
@@ -55,7 +58,7 @@ def _chunk_to_dict(chunk: CitationChunk) -> dict[str, Any]:
 
 
 def _citation_from_chunk(chunk: dict[str, Any]) -> dict[str, Any]:
-    quote = (chunk.get("content") or "")[:280]
+    quote = citation_quote_from_content(chunk.get("content"), max_len=280)
     return {
         "document_id": chunk["document_id"],
         "chunk_id": chunk["chunk_id"],
@@ -109,7 +112,7 @@ class ResearchReportGraph:
         litellm_base_url: str | None = None,
         litellm_api_key: str | None = None,
         model: str | None = None,
-        top_k: int = 8,
+        top_k: int = 12,
     ) -> None:
         self.knowledge = knowledge
         self.analytics = analytics
@@ -173,7 +176,7 @@ class ResearchReportGraph:
                 "chunk_id": c["chunk_id"],
                 "document_title": c.get("document_title"),
                 "page_number": c.get("page_number"),
-                "content": (c.get("content") or "")[:800],
+                "content": (c.get("content") or "")[:EVIDENCE_CONTENT_MAX],
             }
             for c in chunks
         ]

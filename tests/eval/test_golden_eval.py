@@ -23,7 +23,7 @@ CITATION_PASS_THRESHOLD = 0.70
 def load_dataset() -> list[dict]:
     raw = json.loads(DATASET_PATH.read_text(encoding="utf-8"))
     assert isinstance(raw, list)
-    assert len(raw) == 30
+    assert len(raw) == 35
     return raw
 
 
@@ -54,7 +54,7 @@ async def test_golden_eval_citation_and_acl(provider: FakeKnowledgeProvider, dat
     citation_items = [item for item in dataset if item["type"] == "citation"]
     leak_items = [item for item in dataset if item["type"] == "acl_leak"]
 
-    assert len(citation_items) == 20
+    assert len(citation_items) == 25
     assert len(leak_items) == 10
 
     for item in citation_items:
@@ -120,7 +120,7 @@ async def test_golden_eval_citation_and_acl(provider: FakeKnowledgeProvider, dat
 
 def test_dataset_schema(dataset: list[dict]) -> None:
     ids = [item["id"] for item in dataset]
-    assert ids == [f"q{i:02d}" for i in range(1, 31)]
+    assert ids == [f"q{i:02d}" for i in range(1, 36)]
     for item in dataset:
         assert item["type"] in {"citation", "acl_leak"}
         if item["type"] == "citation":

@@ -45,6 +45,33 @@ class Settings(BaseSettings):
 
     # Document intelligence
     docling_base_url: str = "http://localhost:5001"
+    docling_timeout_seconds: float = Field(
+        default=300.0,
+        validation_alias=AliasChoices("DOCLING_TIMEOUT_SECONDS", "docling_timeout_seconds"),
+    )
+
+    # Chunking (structure-aware markdown splitter)
+    chunk_size: int = Field(
+        default=1200,
+        validation_alias=AliasChoices("CHUNK_SIZE", "chunk_size"),
+    )
+    chunk_overlap: int = Field(
+        default=150,
+        validation_alias=AliasChoices("CHUNK_OVERLAP", "chunk_overlap"),
+    )
+
+    # Hybrid retrieve: pull this many candidates per channel before RRF
+    retrieve_candidate_multiplier: int = Field(
+        default=3,
+        validation_alias=AliasChoices(
+            "RETRIEVE_CANDIDATE_MULTIPLIER",
+            "retrieve_candidate_multiplier",
+        ),
+    )
+    retrieve_rrf_k: int = Field(
+        default=60,
+        validation_alias=AliasChoices("RETRIEVE_RRF_K", "retrieve_rrf_k"),
+    )
 
     # LLM — OpenAI-compatible custom endpoint (LiteLLM, Azure, vendor proxy, …)
     llm_api_base: str = Field(
@@ -148,6 +175,27 @@ class Settings(BaseSettings):
     def _embedding_batch_size_positive(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("embedding_batch_size must be positive")
+        return value
+
+    @field_validator("chunk_size")
+    @classmethod
+    def _chunk_size_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("chunk_size must be positive")
+        return value
+
+    @field_validator("chunk_overlap")
+    @classmethod
+    def _chunk_overlap_non_negative(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("chunk_overlap must be >= 0")
+        return value
+
+    @field_validator("retrieve_candidate_multiplier")
+    @classmethod
+    def _retrieve_candidate_multiplier_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("retrieve_candidate_multiplier must be positive")
         return value
 
     @property

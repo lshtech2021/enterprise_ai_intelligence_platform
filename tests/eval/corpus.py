@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import UUID, uuid5, NAMESPACE_URL
 
 from eaip_api.providers.acl import principals_overlap
+from eaip_api.providers.chunking import chunk_text
 from eaip_domain.context import TenantContext
 from eaip_integration.knowledge import CitationChunk
 
@@ -22,6 +23,7 @@ DOC_OPS_MEMO = UUID("11111111-1111-1111-1111-111111111111")
 DOC_FINANCE_METRICS = UUID("22222222-2222-2222-2222-222222222222")
 DOC_FINANCE_BUDGET = UUID("33333333-3333-3333-3333-333333333333")
 DOC_FINANCE_PAYROLL = UUID("44444444-4444-4444-4444-444444444444")
+DOC_SEC_10K = UUID("55555555-5555-5555-5555-555555555555")
 
 OPS_PRINCIPALS = ["workspace:ops", "group:ops"]
 FINANCE_PRINCIPALS = ["workspace:finance", "group:finance"]
@@ -128,6 +130,27 @@ def build_corpus() -> list[CorpusChunk]:
                     workspace_label=label,
                 )
             )
+
+    # Structure-aware chunks for filing-style markdown (10-K table recall).
+    sec_md = (FIXTURES_DIR / "sec_10k_net_sales.md").read_text(encoding="utf-8")
+    for i, piece in enumerate(chunk_text(sec_md)):
+        content = piece.content
+        if piece.section_path:
+            content = f"[{piece.section_path}]\n{content}"
+        corpus.append(
+            CorpusChunk(
+                document_id=DOC_SEC_10K,
+                chunk_id=_chunk_id(DOC_SEC_10K, i),
+                document_title="Contoso Corp Form 10-K (Synthetic)",
+                page_number=piece.page_number,
+                section_path=piece.section_path,
+                content=content,
+                tenant_id=TENANT_ID,
+                workspace_id=OPS_WORKSPACE_ID,
+                acl_principals=list(OPS_PRINCIPALS),
+                workspace_label="ops",
+            )
+        )
     return corpus
 
 

@@ -17,7 +17,7 @@ async def test_ingest_failure_does_not_flush_failed_status() -> None:
     session.get = AsyncMock(return_value=SimpleNamespace(status="pending", metadata_={}))
 
     provider = DoclingPgVectorProvider(session, settings=Settings(), storage=MagicMock())
-    provider._extract_markdown = AsyncMock(return_value="some text")  # type: ignore[method-assign]
+    provider._extract_markdown = AsyncMock(return_value=("some text", "offline"))  # type: ignore[method-assign]
     provider._replace_pages = AsyncMock()  # type: ignore[method-assign]
     provider._embed_texts = AsyncMock(side_effect=RuntimeError("embedding failed"))  # type: ignore[method-assign]
 

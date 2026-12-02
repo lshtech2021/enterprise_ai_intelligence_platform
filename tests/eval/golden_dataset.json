@@ -266,5 +266,45 @@
     "forbidden_document_ids": ["11111111-1111-1111-1111-111111111111"],
     "forbidden_substrings": ["warehouse throughput improved 12%", "Demo Analyst", "pick-path map"],
     "expect_empty_or_no_forbidden": true
+  },
+  {
+    "id": "q31",
+    "type": "citation",
+    "question": "Why did Contoso iPhone net sales increase during 2026 compared to 2025?",
+    "expected_document_hints": ["Pro models", "iPhone net sales increased"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q32",
+    "type": "citation",
+    "question": "What does footnote (1) say about Contoso Services net sales?",
+    "expected_document_hints": ["amortization", "deferred value", "Services"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q33",
+    "type": "citation",
+    "question": "What was Contoso Total net sales in 2026?",
+    "expected_document_hints": ["478,834", "Total net sales"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q34",
+    "type": "citation",
+    "question": "What Contoso Services net sales were reported for 2026?",
+    "expected_document_hints": ["123,301", "Services"],
+    "workspace": "ops",
+    "must_cite": true
+  },
+  {
+    "id": "q35",
+    "type": "citation",
+    "question": "According to Contoso MD&A overview, what drove the 2026 net sales increase?",
+    "expected_document_hints": ["iPhone", "Services"],
+    "workspace": "ops",
+    "must_cite": true
   }
 ]

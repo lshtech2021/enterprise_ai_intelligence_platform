@@ -106,6 +106,14 @@ cd apps/web && npm ci && npm run build
 
 GitHub Actions: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
+### Re-ingest after chunking / hybrid retrieve changes
+
+Structure-aware chunk boundaries, `section_path`, and hybrid RRF ranking change
+what is stored in `document_chunks`. After deploying ingest/retrieve upgrades,
+**re-upload or re-trigger ingest** for existing HTML/PDF/DOCX documents (especially
+large SEC HTM filings) so embeddings and `tsvector` match the new chunker.
+Offline raw-HTML fallback is refused for `.htm`/`.html` — Docling must succeed.
+
 ## Phase 1–3 status
 
 | ID | Deliverable |
@@ -115,7 +123,7 @@ GitHub Actions: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 | CORE-01 | Domain, integration SDK, FastAPI, Alembic + RLS |
 | SEC-01 | OIDC + header auth; `SET LOCAL` tenant session |
 | INGEST-01 | DocumentService + DoclingPgVectorProvider |
-| EVAL-01 | 30-question golden eval (citation + ACL leak) |
+| EVAL-01 | 35-question golden eval (citation + ACL leak, incl. 10-K-style) |
 | UI-01 | Next.js auth, workspaces, uploader, status table |
 | AGENT-01 | ResearchReportGraph via LiteLLM (fake mode supported) |
 | BI-01/02 | sqlglot firewall + Superset guest tokens |
