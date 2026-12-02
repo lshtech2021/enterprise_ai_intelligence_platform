@@ -20,11 +20,11 @@ Generates cryptographically secure alphanumeric secrets for:
   deploy\docker\.env
 
 Options:
-  -SyncConfigs  Also update the role passwords in
-                deploy\docker\postgres\init-dbs.sql and the SeaweedFS
-                secretKey in deploy\docker\seaweedfs\s3.json so a fresh
-                deployment uses the generated values. Backups are written
-                first. These are tracked files: do not commit real secrets.
+  -SyncConfigs  Also update the SeaweedFS secretKey in deploy\docker\seaweedfs\s3.json
+                so a fresh deployment matches the generated S3_SECRET_KEY. Backups are
+                written first. s3.json is a tracked file: do not commit real secrets.
+                Postgres role passwords are not synced — a fresh pg_data volume picks
+                them up from .env via postgres/init-dbs.sh on first boot.
   -DryRun       Show the plan without writing any file.
   -Yes          Skip the confirmation prompt.
   -Help         Show this help.
@@ -50,7 +50,6 @@ $RepoRoot = (Resolve-Path (Join-Path $ScriptDir '..\..')).Path
 $DeployDir = Join-Path $RepoRoot 'deploy\docker'
 $EnvPath = Join-Path $DeployDir '.env'
 $EnvExamplePath = Join-Path $DeployDir '.env.example'
-$InitSqlPath = Join-Path $DeployDir 'postgres\init-dbs.sql'
 $S3JsonPath = Join-Path $DeployDir 'seaweedfs\s3.json'
 
 if (-not (Test-Path -LiteralPath $DeployDir)) {
@@ -130,21 +129,13 @@ $secretSpecs = [ordered]@{
     'KC_DB_PASSWORD'        = @{ Chars = 40; Prefix = '' }
     'LITELLM_DB_PASSWORD'   = @{ Chars = 40; Prefix = '' }
     'SUPERSET_DB_PASSWORD'  = @{ Chars = 40; Prefix = '' }
+    'TEMPORAL_DB_PASSWORD'  = @{ Chars = 40; Prefix = '' }
     'VALKEY_PASSWORD'       = @{ Chars = 40; Prefix = '' }
     'S3_SECRET_KEY'         = @{ Chars = 48; Prefix = '' }
     'KC_ADMIN_PASSWORD'     = @{ Chars = 32; Prefix = '' }
     'LITELLM_MASTER_KEY'    = @{ Chars = 48; Prefix = 'sk-' }
     'SUPERSET_SECRET_KEY'   = @{ Chars = 48; Prefix = '' }
     'SUPERSET_GUEST_SECRET' = @{ Chars = 48; Prefix = '' }
-}
-
-# deploy/docker/.env keys that are also embedded in tracked demo config files.
-$roleMap = [ordered]@{
-    'EAIP_APP_PASSWORD'    = 'eaip_app'
-    'EAIP_RO_PASSWORD'     = 'eaip_analytics_ro'
-    'KC_DB_PASSWORD'       = 'keycloak'
-    'LITELLM_DB_PASSWORD'  = 'litellm'
-    'SUPERSET_DB_PASSWORD' = 'superset'
 }
 
 $values = [ordered]@{}
@@ -172,30 +163,6 @@ foreach ($key in $values.Keys) {
         $appendedKeys += $key
     }
     $envText = Set-DotEnvValue -Content $envText -Key $key -Value $values[$key]
-}
-
-$initSqlText = $null
-$sqlNeedsSync = $false
-if (Test-Path -LiteralPath $InitSqlPath) {
-    $initSqlText = Read-Utf8Text -Path $InitSqlPath
-    foreach ($envKey in $roleMap.Keys) {
-        $role = $roleMap[$envKey]
-        $pattern = "(?i)CREATE\s+ROLE\s+" + [regex]::Escape($role) + "\s+LOGIN\s+PASSWORD\s+'([^']*)'"
-        $match = [regex]::Match($initSqlText, $pattern)
-        if (-not $match.Success) {
-            if ($SyncConfigs) {
-                throw "Could not find CREATE ROLE ... PASSWORD for '$role' in $InitSqlPath."
-            }
-            $sqlNeedsSync = $true
-            continue
-        }
-        if ($match.Groups[1].Value -ne $values[$envKey]) {
-            $sqlNeedsSync = $true
-        }
-    }
-}
-elseif ($SyncConfigs) {
-    throw "Missing PostgreSQL init script: $InitSqlPath"
 }
 
 $s3Text = $null
@@ -253,9 +220,8 @@ if (-not $DryRun) {
         Write-Host ("  Appended missing keys: " + ($appendedKeys -join ', '))
     }
     if ($SyncConfigs) {
-        Write-Host '  Sync configs: yes'
-        Write-Host '  [WARN] -SyncConfigs writes generated secrets into tracked files:'
-        Write-Host "         $InitSqlPath"
+        Write-Host '  Sync configs: yes (s3.json secretKey only)'
+        Write-Host '  [WARN] -SyncConfigs writes the generated S3 secret into a tracked file:'
         Write-Host "         $S3JsonPath"
         Write-Host '         Do not commit real secrets to a shared repository.'
     }
@@ -269,6 +235,8 @@ if (-not $DryRun) {
         }
         Write-Host '         Those volumes keep the old credentials. Reset them for a fresh'
         Write-Host '         local stack, or rotate live DB/S3 credentials manually.'
+        Write-Host '         A fresh pg_data volume picks up new role passwords from .env'
+        Write-Host '         via postgres/init-dbs.sh on first boot.'
     }
     if (Test-Path -LiteralPath (Join-Path $RepoRoot '.env')) {
         Write-Host '  [WARN] Root .env for host development is not modified.'
@@ -292,38 +260,11 @@ if (-not $DryRun) {
     if (Test-Path -LiteralPath $EnvPath) {
         Copy-Item -LiteralPath $EnvPath -Destination (Join-Path $backupDir '.env') -Force
     }
-    if (Test-Path -LiteralPath $InitSqlPath) {
-        Copy-Item -LiteralPath $InitSqlPath -Destination (Join-Path $backupDir 'init-dbs.sql') -Force
-    }
     if (Test-Path -LiteralPath $S3JsonPath) {
         Copy-Item -LiteralPath $S3JsonPath -Destination (Join-Path $backupDir 's3.json') -Force
     }
 
     Write-Utf8Text -Path $EnvPath -Text $envText
-
-    if ($SyncConfigs -and $null -ne $initSqlText) {
-        $sqlUpdated = $initSqlText
-        foreach ($envKey in $roleMap.Keys) {
-            $role = $roleMap[$envKey]
-            $newValue = $values[$envKey]
-            $pattern = "(?i)(CREATE\s+ROLE\s+" + [regex]::Escape($role) + "\s+LOGIN\s+PASSWORD\s+')([^']*)(')"
-            $replacement = '${1}' + $newValue + '${3}'
-            $sqlUpdated = [regex]::Replace($sqlUpdated, $pattern, $replacement)
-        }
-
-        $sqlNewline = "`n"
-        if ($initSqlText.Contains("`r`n")) {
-            $sqlNewline = "`r`n"
-        }
-        $sqlUpdated = $sqlUpdated.Replace(
-            '-- Passwords MUST match deploy/docker/.env.example defaults.',
-            '-- Role passwords MUST match deploy/docker/.env.'
-        )
-        $demoPattern = '(?m)^-- Demo passwords \(change for non-local\):\r?\n(?:--\s+\S+\s+/\s+.*(?:\r?\n|$))+'
-        $demoReplacement = '-- Role passwords are generated locally; keep them out of version control.' + $sqlNewline + '-- Run scripts\windows\generate-secrets.bat -SyncConfigs to change them.' + $sqlNewline
-        $sqlUpdated = [regex]::Replace($sqlUpdated, $demoPattern, $demoReplacement)
-        Write-Utf8Text -Path $InitSqlPath -Text $sqlUpdated
-    }
 
     if ($SyncConfigs -and $null -ne $s3Text) {
         $s3Updated = [regex]::Replace(
@@ -343,17 +284,6 @@ if (-not $DryRun) {
             throw "Verification failed for $key in $EnvPath."
         }
     }
-    if ($SyncConfigs -and $null -ne $initSqlText) {
-        $sqlAfter = Read-Utf8Text -Path $InitSqlPath
-        foreach ($envKey in $roleMap.Keys) {
-            $role = $roleMap[$envKey]
-            $pattern = "(?i)CREATE\s+ROLE\s+" + [regex]::Escape($role) + "\s+LOGIN\s+PASSWORD\s+'([^']*)'"
-            $match = [regex]::Match($sqlAfter, $pattern)
-            if (-not $match.Success -or $match.Groups[1].Value -ne $values[$envKey]) {
-                throw "Verification failed for role $role in $InitSqlPath."
-            }
-        }
-    }
     if ($SyncConfigs -and $null -ne $s3Text) {
         $s3After = Read-Utf8Text -Path $S3JsonPath
         $matches = [regex]::Matches($s3After, '"secretKey"\s*:\s*"([^"]*)"')
@@ -370,20 +300,18 @@ if (-not $DryRun) {
     Write-Host ''
     Write-Host "[OK] Updated $EnvPath with $($values.Count) generated secrets."
     if ($SyncConfigs) {
-        Write-Host '[OK] Synchronized init-dbs.sql role passwords and s3.json secretKey.'
+        Write-Host '[OK] Synchronized s3.json secretKey.'
     }
     else {
-        if ($sqlNeedsSync -or $s3NeedsSync) {
-            Write-Host '[WARN] Config files still differ from the new .env:'
-            if ($sqlNeedsSync) {
-                Write-Host '         - deploy\docker\postgres\init-dbs.sql role passwords'
-            }
-            if ($s3NeedsSync) {
-                Write-Host '         - deploy\docker\seaweedfs\s3.json secretKey'
-            }
-            Write-Host '         A fresh deployment will fail authentication until they match.'
+        if ($s3NeedsSync) {
+            Write-Host '[WARN] deploy\docker\seaweedfs\s3.json secretKey still differs from the new .env.'
+            Write-Host '         SeaweedFS auth will fail until they match.'
             Write-Host '         Re-run with -SyncConfigs for a fresh local deployment, or'
-            Write-Host '         update those files manually.'
+            Write-Host '         update s3.json manually.'
+        }
+        else {
+            Write-Host '[INFO] Postgres role passwords updated in .env only.'
+            Write-Host '         A fresh pg_data volume picks them up via postgres/init-dbs.sh on first boot.'
         }
     }
     if ($existingVolumes.Count -gt 0) {
@@ -416,11 +344,11 @@ foreach ($key in $secretSpecs.Keys) {
 }
 $syncLabel = 'no'
 if ($SyncConfigs) {
-    $syncLabel = 'yes'
+    $syncLabel = 'yes (s3.json only)'
 }
-Write-Host "  Sync init-dbs.sql and s3.json: $syncLabel"
-if ($sqlNeedsSync -or $s3NeedsSync) {
-    Write-Host '  [WARN] Config files currently differ from the would-be generated values.'
+Write-Host "  Sync s3.json: $syncLabel"
+if ($s3NeedsSync) {
+    Write-Host '  [WARN] s3.json secretKey currently differs from the would-be generated value.'
 }
 if ($existingVolumes.Count -gt 0) {
     Write-Host '  [WARN] Existing Docker volumes detected; they keep their old credentials:'

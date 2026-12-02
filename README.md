@@ -59,7 +59,7 @@ scripts\windows\setup.bat
 rem full Docker stack + Alembic migrations
 scripts\windows\deploy.bat
 
-rem generate deploy/docker secrets (sync init SQL/S3 config for a fresh local stack)
+rem generate deploy/docker secrets (optional: sync s3.json for a fresh local stack)
 scripts\windows\generate-secrets.bat -SyncConfigs
 
 rem local dev: Docker dependencies on localhost + API/Web in new windows
@@ -140,9 +140,9 @@ and `eaip-temporal-worker`. Document upload uses `DocumentIngestWorkflow`
 when `TEMPORAL_HOST` is set (compose default). Host/API unit tests leave
 `TEMPORAL_HOST` empty and use the in-memory `WorkflowProvider`.
 
-Postgres init creates `temporal` / `temporal_visibility` DBs (see
-`deploy/docker/postgres/init-dbs.sql`). On an existing volume, apply that SQL
-once or recreate the postgres volume.
+Postgres init creates `temporal` / `temporal_visibility` DBs via
+`deploy/docker/postgres/init-dbs.sh` on first boot (empty `pg_data`). On an
+existing volume, run `ALTER ROLE` / recreate DBs manually or wipe the postgres volume.
 
 Optional extras: `pip install -e ".[observability,workflow]"`.
 

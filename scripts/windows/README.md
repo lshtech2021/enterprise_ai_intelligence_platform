@@ -45,7 +45,7 @@ scripts\windows\setup.bat --skip-env
 ```
 
 > 演示密码仅用于本地。任何共享、远程或生产环境都必须先修改
-> `deploy\docker\.env` 与 `deploy\docker\postgres\init-dbs.sql` 中的密码，并同步
+> `deploy\docker\.env`（Postgres 首次建卷时由 `postgres/init-dbs.sh` 读取），并同步
 > `deploy\docker\seaweedfs\s3.json` 等配置。
 
 ### 2. 全栈 Docker 部署（推荐先验证）
@@ -316,8 +316,8 @@ Keycloak 登录、OpenAI Key 或已初始化的 Superset 即可跑通演示切�
 （尤其是 `!`、`%`、`^`、`&`），主机模式可能解析异常；此类环境建议通过
 Docker 模式执行迁移，或使用不含上述字符的密码。
 
-修改数据库密码时注意：`postgres/init-dbs.sql` 只在 **首次创建数据卷** 时执行；
-已有卷上的角色密码不会自动改变。
+修改数据库密码时注意：`postgres/init-dbs.sh` 只在 **首次创建数据卷** 时执行；
+已有卷上的角色密码不会自动改变。轮换密码后需 `ALTER ROLE` 或清空 `pg_data` 卷。
 
 ### 批量生成部署密钥
 
@@ -328,20 +328,20 @@ scripts\windows\generate-secrets.bat
 rem 查看计划，不写任何文件
 scripts\windows\generate-secrets.bat -DryRun
 
-rem 同时同步 init-dbs.sql / s3.json，使全新数据卷直接使用新密钥
+rem 同时同步 s3.json secretKey（Postgres 新卷从 .env 读取，无需改 SQL）
 scripts\windows\generate-secrets.bat -SyncConfigs -Yes
 ```
 
 说明：
 
-- 生成 12 个密码/密钥：PostgreSQL 根密码与各角色密码、Valkey、S3 secret、
-  Keycloak 管理员、LiteLLM master key、Superset 两个密钥。
+- 生成 13 个密码/密钥：PostgreSQL 根密码与各角色密码（含 Temporal）、Valkey、
+  S3 secret、Keycloak 管理员、LiteLLM master key、Superset 两个密钥。
 - 使用加密安全随机数，字符限定为 `A-Za-z0-9`（`LITELLM_MASTER_KEY` 带 `sk-`
   前缀），避免 URL、`.env` 与 cmd 转义问题。
 - 不改 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、用户名等非生成项。
 - 每次写入前会备份到 `backups\secrets-<timestamp>\`。
-- 默认只改 `.env`。全新部署还需要 `init-dbs.sql` 与 `s3.json` 中的凭据匹配，
-  因此建议使用 `-SyncConfigs`；这两个是受版本管理的文件，生成后不要提交真实密钥。
+- 默认只改 `.env`；全新数据卷会通过 `init-dbs.sh` 使用其中的角色密码。
+  `-SyncConfigs` 仅同步 `s3.json` 的 `secretKey`（受版本管理的演示文件，勿提交真实密钥）。
 - 已存在的 Docker 数据卷不会自动更新凭据。轮换已有栈需要重置卷，或手工执行
   `ALTER ROLE` 并更新 SeaweedFS 凭据。
 - 主机开发用的根 `.env` 不会被修改；如使用 `dev-api.bat` 连接轮换后的栈，

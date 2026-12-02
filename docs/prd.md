@@ -97,7 +97,7 @@ services:
       POSTGRES_DB: eaip_core
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
+      - ./postgres/init-dbs.sh:/docker-entrypoint-initdb.d/init-dbs.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${PG_ROOT_USER:-eaip_admin}"]
       interval: 10s
@@ -304,8 +304,8 @@ services:
    ```
    *(Note: Ensure the embedded `GUEST_ROLE_NAME` does **not** grant SQL Lab access, as guest tokens are scoped to authorized dashboard datasets rather than ad hoc SQL execution.)*
 
-2. **PostgreSQL Multi-DB Init (`deploy/docker/postgres/init-dbs.sql`):**
-   Create isolated databases and roles (`keycloak`, `litellm`, `superset`, `eaip_core`, `eaip_analytics`) and a dedicated **`eaip_analytics_ro`** role with `SELECT`-only privileges on curated analytical views—never grant `eaip_analytics_ro` access to `eaip_core` or raw operational tables.
+2. **PostgreSQL Multi-DB Init (`deploy/docker/postgres/init-dbs.sh`):**
+   On first boot (empty `pg_data`), creates isolated databases and roles (`keycloak`, `litellm`, `superset`, `eaip_core`, `eaip_analytics`, Temporal DBs) from `deploy/docker/.env` passwords. Includes dedicated **`eaip_analytics_ro`** with `SELECT`-only on curated analytical views—never grant `eaip_analytics_ro` access to `eaip_core` or raw operational tables.
 
 ---
 

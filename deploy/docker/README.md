@@ -12,7 +12,7 @@ cd deploy/docker
 cp .env.example .env
 ```
 
-Demo passwords in `.env.example` match `postgres/init-dbs.sql` and `seaweedfs/s3.json`. Change them before any shared or remote use.
+Demo passwords in `.env.example` are applied on first Postgres boot via `postgres/init-dbs.sh` (empty `pg_data` only). `seaweedfs/s3.json` must still match `S3_SECRET_KEY`. Change all secrets before any shared or remote use.
 
 ## SPIKE-01 (minimal)
 
@@ -78,7 +78,7 @@ docker compose up -d postgres valkey seaweedfs keycloak litellm docling-serve do
 | `docker-compose.yml` | Full stack |
 | `docker-compose.spike.yml` | SPIKE-01 subset + host ports |
 | `.env.example` | Required secrets (demo defaults) |
-| `postgres/init-dbs.sql` | DBs/roles + `vector` / `pg_trgm` |
+| `postgres/init-dbs.sh` | DBs/roles + `vector` / `pg_trgm` (first boot only; reads `.env` role passwords) |
 | `postgres/analytics-seed.sql` | Local `analytics` schema/views/RLS (single-DB); prod uses `eaip_analytics` |
 | `seaweedfs/s3.json` | S3 identities |
 | `keycloak/eaip-realm.json` | Realm `eaip`, clients, analyst user |
