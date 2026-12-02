@@ -80,7 +80,7 @@ async def test_docling_success_records_parser_metadata() -> None:
     session.get = AsyncMock(return_value=doc)
 
     provider = DoclingPgVectorProvider(session, settings=Settings(), storage=MagicMock())
-    provider._try_docling = AsyncMock(return_value="# Item 8\n\nHello")  # type: ignore[method-assign]
+    provider._try_docling = AsyncMock(return_value=("# Item 8\n\nHello", {}))  # type: ignore[method-assign]
     provider._replace_pages = AsyncMock()  # type: ignore[method-assign]
     provider._embed_texts = AsyncMock(return_value=[[0.1] * 8])  # type: ignore[method-assign]
     provider._replace_chunks = AsyncMock()  # type: ignore[method-assign]

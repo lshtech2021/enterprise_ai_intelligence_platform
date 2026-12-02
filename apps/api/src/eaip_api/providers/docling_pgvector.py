@@ -73,13 +73,13 @@ class DoclingPgVectorProvider:
         await self.session.flush()
 
         try:
-            markdown, parser = await self._extract_markdown(req)
+            markdown, parser, page_bboxes = await self._extract_markdown(req)
             meta = dict(doc.metadata_ or {})
             meta["ingest_parser"] = parser
             doc.metadata_ = meta
 
             pages = self._pages_from_markdown(markdown)
-            await self._replace_pages(ctx, req.document_id, pages)
+            await self._replace_pages(ctx, req.document_id, pages, page_bboxes=page_bboxes)
 
             chunks = chunk_text(
                 markdown,
@@ -232,18 +232,23 @@ class DoclingPgVectorProvider:
         await self.session.execute(delete(Document).where(Document.id == document_id))
         await self.session.flush()
 
-    async def _extract_markdown(self, req: DocumentIngestRequest) -> tuple[str, str]:
-        markdown = await self._try_docling(req)
-        if markdown is not None:
-            return markdown, "docling"
+    async def _extract_markdown(
+        self, req: DocumentIngestRequest
+    ) -> tuple[str, str, dict[int, dict[str, float]]]:
+        result = await self._try_docling(req)
+        if result is not None:
+            markdown, page_bboxes = result
+            return markdown, "docling", page_bboxes
         if _is_html_request(req):
             raise RuntimeError(
                 "Docling conversion required for HTML/HTM filings; "
                 "refusing raw XBRL/HTML offline fallback"
             )
-        return self._offline_parse(req), "offline"
+        return self._offline_parse(req), "offline", {}
 
-    async def _try_docling(self, req: DocumentIngestRequest) -> str | None:
+    async def _try_docling(
+        self, req: DocumentIngestRequest
+    ) -> tuple[str, dict[int, dict[str, float]]] | None:
         base = self.settings.docling_base_url.rstrip("/")
         convert_timeout = float(self.settings.docling_timeout_seconds)
         try:
@@ -269,7 +274,9 @@ class DoclingPgVectorProvider:
                     or data.get("md_content")
                     or data.get("markdown")
                 )
-                return str(md) if md else None
+                if not md:
+                    return None
+                return str(md), _page_bboxes_from_docling(data)
         except Exception:
             logger.debug("docling-serve unavailable; using offline parse", exc_info=True)
             return None
@@ -294,10 +301,12 @@ class DoclingPgVectorProvider:
         ctx: TenantContext,
         document_id: UUID,
         pages: list[tuple[int, str]],
+        page_bboxes: dict[int, dict[str, float]] | None = None,
     ) -> None:
         await self.session.execute(
             delete(DocumentPage).where(DocumentPage.document_id == document_id)
         )
+        bboxes = page_bboxes or {}
         for page_number, content_md in pages:
             self.session.add(
                 DocumentPage(
@@ -305,6 +314,7 @@ class DoclingPgVectorProvider:
                     tenant_id=ctx.tenant_id,
                     page_number=page_number,
                     content_md=content_md,
+                    bbox=bboxes.get(page_number),
                 )
             )
         await self.session.flush()
@@ -378,3 +388,29 @@ def _store_chunk(chunk: TextChunk) -> TextChunk:
 
 def _vector_literal(values: list[float]) -> str:
     return "[" + ",".join(f"{float(v):.8f}" for v in values) + "]"
+
+
+def _page_bboxes_from_docling(data: dict[str, Any]) -> dict[int, dict[str, float]]:
+    """Best-effort page bbox map from Docling JSON (when layout is present)."""
+    out: dict[int, dict[str, float]] = {}
+    document = data.get("document") if isinstance(data.get("document"), dict) else {}
+    pages = (
+        document.get("pages")
+        or data.get("pages")
+        or []
+    )
+    if not isinstance(pages, list):
+        return out
+    for idx, page in enumerate(pages, start=1):
+        if not isinstance(page, dict):
+            continue
+        page_no = int(page.get("page_no") or page.get("page") or idx)
+        bbox = page.get("bbox") or page.get("size") or page.get("prov")
+        if isinstance(bbox, dict):
+            cleaned: dict[str, float] = {}
+            for key in ("l", "t", "r", "b", "x", "y", "width", "height", "w", "h"):
+                if key in bbox and isinstance(bbox[key], (int, float)):
+                    cleaned[key] = float(bbox[key])
+            if cleaned:
+                out[page_no] = cleaned
+    return out

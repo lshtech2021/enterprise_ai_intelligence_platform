@@ -1,0 +1,18 @@
+{
+	auto_https off
+}
+
+:8085 {
+	# Browser-facing edge (PRD §2 trust boundary).
+	handle_path /api/* {
+		reverse_proxy eaip-api:8000
+	}
+
+	handle_path /superset-embed/* {
+		reverse_proxy eaip-superset:8088
+	}
+
+	handle {
+		reverse_proxy eaip-web:3000
+	}
+}

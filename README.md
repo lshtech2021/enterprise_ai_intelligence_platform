@@ -114,6 +114,21 @@ what is stored in `document_chunks`. After deploying ingest/retrieve upgrades,
 large SEC HTM filings) so embeddings and `tsvector` match the new chunker.
 Offline raw-HTML fallback is refused for `.htm`/`.html` — Docling must succeed.
 
+### Edge trust boundary (optional)
+
+```bash
+cd deploy/docker
+docker compose -f docker-compose.yml -f docker-compose.edge.yml --env-file .env up -d
+# Browser: http://localhost:8085  (API under /api, web root)
+```
+
+### Live hybrid eval (manual)
+
+CI golden eval still uses `FakeKnowledgeProvider` for speed. To score against
+real pgvector + RRF hybrid retrieve: migrate DB, ingest fixtures with
+`EAIP_ASYNC_INGEST=0`, then call `POST /api/v1/knowledge/retrieve` for each
+golden question and compare hints (or point `tests/eval` at a seeded provider).
+
 ## Phase 1–3 status
 
 | ID | Deliverable |

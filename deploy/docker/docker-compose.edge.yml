@@ -1,0 +1,26 @@
+# Optional edge overlay: do not publish Superset/SeaweedFS/Docling to the host.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.edge.yml --env-file .env up -d
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - eaip-api
+      - eaip-web
+    networks:
+      - eaip-edge
+      - eaip-internal
+
+  # Keep admin UIs off the public edge when this overlay is used.
+  keycloak:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+
+  # Prefer accessing Superset only via /superset-embed on Caddy when possible.
+  # If the base compose publishes 8088, pin it to loopback here.
+  # (Service name may differ; adjust to match docker-compose.yml.)

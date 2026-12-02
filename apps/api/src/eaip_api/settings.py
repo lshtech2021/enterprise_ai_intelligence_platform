@@ -134,6 +134,21 @@ class Settings(BaseSettings):
     keycloak_issuer: str = "http://localhost:8080/realms/eaip"
     keycloak_audience: str = "eaip-api"
     auth_disabled: bool = Field(default=False, validation_alias="EAIP_AUTH_DISABLED")
+    # Optional confidential client for OAuth2 Token Exchange (agent delegation).
+    keycloak_exchange_client_id: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "KEYCLOAK_EXCHANGE_CLIENT_ID",
+            "keycloak_exchange_client_id",
+        ),
+    )
+    keycloak_exchange_client_secret: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "KEYCLOAK_EXCHANGE_CLIENT_SECRET",
+            "keycloak_exchange_client_secret",
+        ),
+    )
 
     # Embeddings / LLM fakes
     fake_embeddings: bool = Field(default=False, validation_alias="EAIP_FAKE_EMBEDDINGS")
