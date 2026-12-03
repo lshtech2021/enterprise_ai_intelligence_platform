@@ -114,11 +114,18 @@ what is stored in `document_chunks`. After deploying ingest/retrieve upgrades,
 large SEC HTM filings) so embeddings and `tsvector` match the new chunker.
 Offline raw-HTML fallback is refused for `.htm`/`.html` — Docling must succeed.
 
-Optional post-RRF cross-encoder: set `RERANK_ENABLED=1`, configure
-`RERANK_MODEL` (default `rerank-english-v3.0` via LiteLLM/Cohere), and provide
-`COHERE_API_KEY` (or `RERANK_API_*`). Retrieve always emits a structured
-`rag.retrieve` log line with stage timings; with Langfuse keys set, the same
-pipeline appears as a `rag.retrieve` trace (embed / vector / bm25 / rrf / rerank).
+Optional post-RRF cross-encoder: set `RERANK_ENABLED=1`.
+
+- **Cloud / LiteLLM:** `RERANK_PROVIDER=http` (default), `RERANK_MODEL=rerank-english-v3.0`,
+  and `COHERE_API_KEY` (or `RERANK_API_*`).
+- **Local GPU:** overlay
+  `docker compose -f docker-compose.yml -f docker-compose.rerank-gpu.yml --env-file .env up -d`
+  (NVIDIA toolkit required). Sets `RERANK_PROVIDER=tei` against HuggingFace TEI
+  with `BAAI/bge-reranker-v2-m3` by default (`RERANK_TEI_MODEL`).
+
+Retrieve always emits a structured `rag.retrieve` log line with stage timings;
+with Langfuse keys set, the same pipeline appears as a `rag.retrieve` trace
+(embed / vector / bm25 / rrf / rerank).
 
 ### Edge trust boundary (optional)
 

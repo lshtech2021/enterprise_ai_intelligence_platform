@@ -1,0 +1,47 @@
+# Optional local GPU rerank overlay (HuggingFace TEI + BGE multilingual).
+# Requires NVIDIA Container Toolkit on the host.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.rerank-gpu.yml --env-file .env up -d
+#
+# Points eaip-api at TEI native POST /rerank (RERANK_PROVIDER=tei).
+
+volumes:
+  rerank_tei_data:
+
+services:
+  rerank-tei:
+    image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.7
+    restart: unless-stopped
+    command:
+      - --model-id
+      - ${RERANK_TEI_MODEL:-BAAI/bge-reranker-v2-m3}
+      - --port
+      - "80"
+    volumes:
+      - rerank_tei_data:/data
+    environment:
+      HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-}
+    # TEI CUDA images are minimal (no curl); first /rerank may wait while weights load.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - eaip-internal
+
+  eaip-api:
+    environment:
+      RERANK_ENABLED: ${RERANK_ENABLED:-1}
+      RERANK_PROVIDER: tei
+      RERANK_API_BASE: http://rerank-tei:80
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_MODEL: ${RERANK_TEI_MODEL:-BAAI/bge-reranker-v2-m3}
+      RERANK_CANDIDATES: ${RERANK_CANDIDATES:-20}
+      RERANK_TIMEOUT_SECONDS: ${RERANK_TIMEOUT_SECONDS:-30}
+    depends_on:
+      rerank-tei:
+        condition: service_started

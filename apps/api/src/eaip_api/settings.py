@@ -96,10 +96,15 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("RETRIEVE_RRF_K", "retrieve_rrf_k"),
     )
 
-    # Cross-encoder rerank after RRF (Cohere/LiteLLM /v1/rerank). Off by default.
+    # Cross-encoder rerank after RRF. Off by default.
+    # provider=http → LiteLLM/Cohere POST /v1/rerank; provider=tei → TEI POST /rerank.
     rerank_enabled: bool = Field(
         default=False,
         validation_alias=AliasChoices("RERANK_ENABLED", "rerank_enabled"),
+    )
+    rerank_provider: str = Field(
+        default="http",
+        validation_alias=AliasChoices("RERANK_PROVIDER", "rerank_provider"),
     )
     rerank_model: str = Field(
         default="rerank-english-v3.0",
@@ -279,6 +284,14 @@ class Settings(BaseSettings):
         if value <= 0:
             raise ValueError("retrieve_candidate_multiplier must be positive")
         return value
+
+    @field_validator("rerank_provider")
+    @classmethod
+    def _rerank_provider_allowed(cls, value: str) -> str:
+        normalized = (value or "http").strip().lower()
+        if normalized not in {"http", "tei"}:
+            raise ValueError("rerank_provider must be 'http' or 'tei'")
+        return normalized
 
     @field_validator("rerank_candidates")
     @classmethod
