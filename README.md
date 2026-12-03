@@ -146,6 +146,25 @@ EVAL-01 records heuristic context precision/recall (Ragas-compatible) and
 optional Langfuse scores when `LANGFUSE_PUBLIC_KEY` + `LANGFUSE_SECRET_KEY`
 are set. Without credentials the hooks are silent no-ops.
 
+### Self-hosted Langfuse (optional)
+
+Overlay reuses Valkey (DB `/2`) and SeaweedFS; adds Langfuse web/worker,
+ClickHouse, and a dedicated Postgres:
+
+```bash
+cd deploy/docker
+# Set LANGFUSE_NEXTAUTH_SECRET, LANGFUSE_SALT, LANGFUSE_ENCRYPTION_KEY,
+# LANGFUSE_POSTGRES_PASSWORD, LANGFUSE_CLICKHOUSE_PASSWORD in .env
+# (openssl rand -hex 32 / 16 as appropriate).
+docker compose -f docker-compose.yml -f docker-compose.langfuse.yml --env-file .env up -d
+```
+
+UI: `http://localhost:3000`. Create a project (or pre-set `LANGFUSE_PUBLIC_KEY` /
+`LANGFUSE_SECRET_KEY` with init user env vars). The overlay points `eaip-api` at
+`http://langfuse-web:3000`. SeaweedFS S3 is published on `127.0.0.1:8333` for
+browser media uploads; ensure a `langfuse` bucket exists (first upload often
+creates it).
+
 ### Temporal ingest (compose)
 
 Full stack starts Temporal (`temporal:7233`), UI on `http://localhost:8233`,

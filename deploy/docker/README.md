@@ -2,6 +2,13 @@
 
 Local compose for the Option A lean stack (PostgreSQL/`pgvector`, Valkey, SeaweedFS, Keycloak, LiteLLM, Docling, Superset, API, Web).
 
+Optional overlays (combine with the base file):
+
+- `docker-compose.langfuse.yml` — self-hosted Langfuse (reuses Valkey + SeaweedFS)
+- `docker-compose.rerank-gpu.yml` — local TEI GPU reranker
+- `docker-compose.edge.yml` — Caddy edge proxy
+- `docker-compose.dev-ports.yml` — publish more ports on loopback
+
 ## Prerequisites
 
 - Docker Engine + Compose v2

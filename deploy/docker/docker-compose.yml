@@ -48,9 +48,11 @@ services:
   valkey:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    # noeviction: required when Langfuse shares this instance (BullMQ jobs).
     command: >
       valkey-server
       --requirepass ${VALKEY_PASSWORD:?required}
+      --maxmemory-policy noeviction
       --save 60 1
       --loglevel warning
     environment:
